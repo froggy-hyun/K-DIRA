@@ -5,13 +5,14 @@
 - 정답: CAR[t, t+1] = 공시 유효거래일 t와 t+1의 시장조정 초과수익 합
   SCAR = CAR / (sigma_pre * sqrt(2)), sigma_pre는 t-61..t-2 일별 초과수익 표준편차
   SCAR <= -1 NEGATIVE, SCAR >= +1 POSITIVE, 그 외 NEUTRAL
-- 교란: 같은 종목에서 ±1 거래일 안에 다른 유형의 중요 공시가 있으면 제외
+- 교란: 같은 종목에서 ±3 달력일 안에 다른 유형의 중요 공시가 있으면 제외
 - 분할: K-DIRA 데이터셋 시간 분할(Train < 2025-12-24, Validation 2026-01~03, Test >= 2026-04-01)
 """
 
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import math
 import random
@@ -154,7 +155,7 @@ class PricePanel:
         self.markets = markets
         self.market_names = [str(name) for name in market_names]
 
-    def event(self, stock_code: str, trade_date: str) -> dict[str, float] | None:
+    def event(self, stock_code: str, trade_date: str) -> dict[str, Any] | None:
         bounds = self.bounds.get(stock_code)
         if bounds is None:
             return None
@@ -372,12 +373,28 @@ def paired_day_bootstrap(
     return out
 
 
+def _listing_status_labels(
+    rows: list[dict[str, Any]], history_path: Path
+) -> dict[str, dict[str, int]] | None:
+    """종목 이력의 마지막 거래일이 자료 끝보다 앞서면 상장폐지 종목으로 본다."""
+    if not history_path.exists():
+        return None
+    with history_path.open(newline="", encoding="utf-8") as file:
+        active = {row["stock_code"]: row["active"] == "Y" for row in csv.DictReader(file)}
+    groups: dict[str, Counter[str]] = defaultdict(Counter)
+    for row in rows:
+        is_active = active.get(row["stock_code"])
+        status = "unknown" if is_active is None else ("listed" if is_active else "delisted")
+        groups[status][row["label"]] += 1
+    return {status: dict(counts) for status, counts in sorted(groups.items())}
+
+
 def classifier() -> LogisticRegression:
     return LogisticRegression(max_iter=2_000, class_weight="balanced", C=1.0)
 
 
 def ordered_probabilities(model: LogisticRegression, features: Any) -> np.ndarray:
-    raw = model.predict_proba(features)
+    raw = np.asarray(model.predict_proba(features))
     order = [list(model.classes_).index(label) for label in LABELS]
     return raw[:, order]
 
@@ -411,9 +428,33 @@ def kr_finbert_probabilities(rows: list[dict[str, Any]], model_dir: Path) -> np.
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--dataset-dir", type=Path, default=PROJECT_ROOT / "data/k_dira/v1")
+    parser.add_argument("--dataset-dir", type=Path, default=PROJECT_ROOT / "data/k_dira/v2")
     parser.add_argument(
         "--output-dir", type=Path, default=PROJECT_ROOT / "reports/dira-feasibility"
+    )
+    parser.add_argument(
+        "--train-start",
+        type=date.fromisoformat,
+        default=None,
+        help="이 날짜 이전 유효거래일의 Train 표본을 뺀다(학습 기간 비교용).",
+    )
+    parser.add_argument(
+        "--train-end",
+        type=date.fromisoformat,
+        default=None,
+        help="이 날짜부터의 Train 표본을 뺀다(학습 기간 비교용).",
+    )
+    parser.add_argument(
+        "--test-end",
+        type=date.fromisoformat,
+        default=None,
+        help="이 날짜부터의 Test 표본을 뺀다(이전 버전과 같은 Test 기간으로 비교할 때).",
+    )
+    parser.add_argument(
+        "--stock-history",
+        type=Path,
+        default=PROJECT_ROOT / "data/reference/korea_stock_history.csv",
+        help="있으면 상장폐지 종목과 상장 유지 종목의 라벨 분포를 따로 집계한다.",
     )
     parser.add_argument(
         "--sentiment-silver",
@@ -443,6 +484,19 @@ def main() -> None:
         name: [row for row in rows if row["split"] == name]
         for name in ("TRAIN", "VALIDATION", "TEST")
     }
+    full_train_count = len(partitions["TRAIN"])
+    if args.test_end is not None:
+        partitions["TEST"] = [
+            row
+            for row in partitions["TEST"]
+            if row["effective_trade_date"] < args.test_end.isoformat()
+        ]
+    partitions["TRAIN"] = [
+        row
+        for row in partitions["TRAIN"]
+        if (args.train_start is None or row["effective_trade_date"] >= args.train_start.isoformat())
+        and (args.train_end is None or row["effective_trade_date"] < args.train_end.isoformat())
+    ]
     train, validation, test = partitions["TRAIN"], partitions["VALIDATION"], partitions["TEST"]
     labels_train = [row["label"] for row in train]
 
@@ -459,7 +513,24 @@ def main() -> None:
             "excluded_keywords": EXCLUDED_KEYWORDS,
         },
         "funnel": funnel,
+        "train_filter": {
+            "train_start": args.train_start.isoformat() if args.train_start else None,
+            "train_end": args.train_end.isoformat() if args.train_end else None,
+            "train_count_before_filter": full_train_count,
+            "test_end": args.test_end.isoformat() if args.test_end else None,
+            "train_trade_date_range": [
+                min((row["effective_trade_date"] for row in train), default=""),
+                max((row["effective_trade_date"] for row in train), default=""),
+            ],
+        },
         "partition_count": {name: len(values) for name, values in partitions.items()},
+        "label_distribution_by_year": {
+            year: dict(
+                Counter(row["label"] for row in rows if row["effective_trade_date"][:4] == year)
+            )
+            for year in sorted({row["effective_trade_date"][:4] for row in rows})
+        },
+        "label_distribution_by_listing_status": _listing_status_labels(rows, args.stock_history),
         "label_distribution": {
             name: dict(Counter(row["label"] for row in values))
             for name, values in partitions.items()
@@ -573,11 +644,12 @@ def main() -> None:
                 for row in gold_rows
             ]
         )
-        index = {id(row): i for i, row in enumerate(test)}
+        test_position = {id(row): i for i, row in enumerate(test)}
+        gold_positions = [test_position[id(row)] for row in gold_rows]
         results["sentiment_gold_on_overlap"] = {
             "test": evaluate(gold_rows, one_hot),
             "text_type_meta_on_same_rows": evaluate(
-                gold_rows, probabilities["text+type+meta"][[index[id(row)] for row in gold_rows]]
+                gold_rows, probabilities["text+type+meta"][gold_positions]
             ),
         }
 

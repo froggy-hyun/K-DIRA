@@ -14,16 +14,20 @@ K-DIRA (Korean Disclosure–Investor Reaction Alignment)는 국내 상장사 공
 
 | 데이터 | 원천 | 저장소 포함 |
 |---|---|---|
-| 공시 목록 | OpenDART 공시검색 API (`list.json`) | 아니요 (수집 스크립트로 생성) |
+| 공시 목록 | OpenDART 공시검색 API (`list.json`), 회사 고유번호·종목코드 포함 | 아니요 (수집 스크립트로 생성) |
 | 공시 원문 | OpenDART 공시서류 | 아니요 |
-| 상장 종목 목록 | KIS 종목 마스터 + OpenDART 고유번호 | 아니요 |
-| 일별 시세 | 공공데이터포털 금융위원회 주식시세정보, Hugging Face KOSPI 일별 피처 등 | 아니요 (재배포 제한) |
+| 종목 이력 | KRX 일별 매매정보에서 만든 상장·상장폐지 이력 + OpenDART 고유번호 | 아니요 |
+| 일별 시세 | KRX Open API 일별 매매정보(유가증권·코스닥·코넥스, 상장폐지 종목 포함) | 아니요 (재배포 제한) |
 
-OpenDART API 키는 환경 변수 또는 git이 무시하는 `secrets.local.env`에 둡니다.
+인증키는 환경 변수 또는 git이 무시하는 `secrets.local.env`에 둡니다. OpenDART 키를 여러 개 두면 한도에 걸릴 때 다음 키로 넘어갑니다.
 
 ```
 OPEN_DART_API_KEY=...
+OPEN_DART_API_KEY_2=...
+KRX_SERVICE_KEY=...
 ```
+
+KRX 자료는 비상업적 용도로만 쓸 수 있고 제3자에게 제공할 수 없습니다. 출처는 "한국거래소 통계정보"로 밝힙니다.
 
 ## 설치
 
@@ -40,27 +44,30 @@ uv sync --extra transformer
 ## 파이프라인
 
 ```bash
-# 1) 상장 종목 목록
-uv run python -m scripts.sync_stock_universe
+# 1) KRX 일별 매매정보 (시세 계산에 60거래일 이전 자료가 필요해 공시 시작보다 반년 앞부터)
+uv run python -m scripts.collect_krx_daily --begin-date 2014-07-01
 
-# 2) 공시 목록 (기간별, 페이지 상한 없이)
-uv run python -m scripts.collect_disclosures --all-pages \
-  --begin-date 2024-01-01 --end-date 2024-12-31 \
-  --output-path data/raw/opendart/backfill/2024/collected_alerts.jsonl \
-  --report-path data/raw/opendart/backfill/reports/2024.json
+# 2) 종목 이력(상장폐지 포함)과 수정주가 시세 패널
+uv run python -m scripts.build_stock_history
+uv run python -m scripts.build_krx_prices
 
-# 3) 일별 시세 패널
-uv run python -m scripts.build_market_prices --download-hf-kospi
+# 3) 공시 목록 (반기별, 페이지 상한 없이). 2015h1 ~ 현재까지 반복합니다.
+uv run python -m scripts.collect_disclosures --all-pages --resume \
+  --begin-date 2015-01-01 --end-date 2015-06-30 \
+  --output-path data/raw/opendart/v2/2015h1/collected_alerts.jsonl \
+  --report-path data/raw/opendart/v2/reports/2015h1.json
 
-# 4) 데이터셋 생성과 무결성 검증
+# 4) 데이터셋 생성과 무결성 검증 (기본값이 위 경로들을 씁니다)
 uv run python -m scripts.build_dataset
 uv run python -m scripts.verify_dataset
 
 # 5) 타당성 실험
-uv run python -m scripts.dira_feasibility
+uv run python -m scripts.dira_feasibility --output-dir reports/dira-feasibility-v2/full
 ```
 
-## 데이터셋 구조 (`data/k_dira/v1/`)
+`--resume`은 앞선 수집 리포트에서 끝난 구간을 건너뜁니다. 한도에 걸려 멈추면 다음 날 같은 명령으로 이어받습니다.
+
+## 데이터셋 구조 (`data/k_dira/v2/`)
 
 | 파일 | 내용 |
 |---|---|
@@ -73,8 +80,14 @@ uv run python -m scripts.dira_feasibility
 
 ### 처리 규칙
 
+- 종목 연결:
+  - 대표 종목(PRIMARY)은 공시 목록의 종목코드로 정합니다. 상장폐지된 회사의 공시도 종목코드가 남아 있어 연결됩니다.
+  - 공시일에 그 종목이 거래 중이었을 때만 연결합니다. 상장 전·상장폐지 후 공시와 비상장 회사 공시는 대표 종목이 없습니다.
+  - 제목·본문에 회사명이 나온 다른 종목은 관련 종목(RELATED)으로 남깁니다.
+
 - 유효 거래일: OpenDART 목록은 접수일(`rcept_dt`)만 주고 접수 시각은 주지 않습니다. 거래일에 접수된 공시는 그날로, 휴장일에 접수된 공시는 다음 거래일로 배정합니다.
-- 초과수익: 종목 수익률에서 같은 시장(KOSPI/KOSDAQ) 종목들의 동일가중 평균 수익률을 뺀 값입니다.
+- 수정주가: KRX 대비(전일 기준가 대비 변동)로 일간 수익률을 계산해 액면분할·감자·권리락을 반영합니다.
+- 초과수익: 종목 수익률에서 같은 시장(KOSPI/KOSDAQ/KONEX) 종목들의 동일가중 평균 수익률을 뺀 값입니다.
 - 시간 분할:
   - Validation은 2026-01-01부터, Test는 2026-04-01부터입니다.
   - 각 경계 직전 7일은 Embargo로 뺍니다.

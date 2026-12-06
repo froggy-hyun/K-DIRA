@@ -1,5 +1,6 @@
 """KRX 일별 매매정보와 OpenDART 고유번호로 상장폐지 종목을 포함한 종목 이력을 만든다.
 
+고유번호 파일(corpCode.xml 압축)이 없으면 OPEN_DART_API_KEY로 먼저 내려받는다.
 --evaluate-dataset을 주면 그 데이터셋의 공시 제목을 현재 종목 목록과 종목 이력에 각각 대 보고
 상장 종목에 연결되는 공시 수가 얼마나 늘어나는지 기록한다.
 """
@@ -9,10 +10,13 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import os
 from collections import Counter
 from datetime import datetime
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
 
 import pyarrow.parquet as pq
 
@@ -23,6 +27,7 @@ from kdira.stock_history import (
     load_corp_codes,
     write_stock_history,
 )
+from kdira.stock_universe import load_env_file
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_KRX_ROOT = PROJECT_ROOT / "data/raw/krx/daily"
@@ -40,7 +45,11 @@ def main() -> None:
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
     parser.add_argument("--report", type=Path, default=DEFAULT_REPORT)
     parser.add_argument("--evaluate-dataset", type=Path)
+    parser.add_argument("--env-file", type=Path, default=PROJECT_ROOT / "secrets.local.env")
     args = parser.parse_args()
+    if not args.corp_codes.exists():
+        load_env_file(args.env_file)
+        download_corp_codes(args.corp_codes, os.environ.get("OPEN_DART_API_KEY", ""))
 
     daily = [
         (market, bas_dd, rows)
@@ -77,6 +86,22 @@ def main() -> None:
     args.report.parent.mkdir(parents=True, exist_ok=True)
     args.report.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", "utf-8")
     print(json.dumps(report, ensure_ascii=False))
+
+
+def download_corp_codes(path: Path, api_key: str) -> None:
+    """OpenDART 고유번호 전체(corpCode.xml 압축)를 내려받는다. 상장폐지 회사도 들어 있다."""
+    if not api_key:
+        raise SystemExit("OPEN_DART_API_KEY가 없어 고유번호 파일을 내려받을 수 없다.")
+    request = Request(
+        f"https://opendart.fss.or.kr/api/corpCode.xml?{urlencode({'crtfc_key': api_key})}",
+        headers={"User-Agent": "K-DIRA stock history"},
+    )
+    with urlopen(request, timeout=60) as response:  # noqa: S310  # nosec B310
+        payload = response.read()
+    if not payload.startswith(b"PK"):
+        raise SystemExit("고유번호 파일 대신 오류 응답을 받았다. 인증키와 한도를 확인한다.")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(payload)
 
 
 def evaluate_relink(
