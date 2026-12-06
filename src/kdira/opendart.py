@@ -39,6 +39,12 @@ class RawDisclosure:
     original_url: str
     published_at: str
     provider: str
+    # 목록 API가 주는 공시 대상 회사 정보. 예전 수집분에는 없어 빈 문자열이다.
+    corp_code: str = ""
+    stock_code: str = ""
+    corp_cls: str = ""
+    filer_name: str = ""
+    remark: str = ""
 
     @property
     def text(self) -> str:
@@ -265,6 +271,11 @@ def collect_open_dart(
                     original_url=f"https://dart.fss.or.kr/dsaf001/main.do?rcpNo={receipt_number}",
                     published_at=str(item.get("rcept_dt", "")),
                     provider=OPEN_DART_PROVIDER,
+                    corp_code=str(item.get("corp_code", "")).strip(),
+                    stock_code=str(item.get("stock_code", "")).strip(),
+                    corp_cls=str(item.get("corp_cls", "")).strip(),
+                    filer_name=normalize_text(str(item.get("flr_nm", ""))),
+                    remark=str(item.get("rm", "")).strip(),
                 )
                 collected[alert.content_hash] = alert
             if sleep_seconds > 0:
@@ -388,6 +399,11 @@ def read_raw_alerts(path: Path) -> list[RawDisclosure]:
                         original_url=payload["original_url"],
                         published_at=payload["published_at"],
                         provider=payload["provider"],
+                        corp_code=payload.get("corp_code", ""),
+                        stock_code=payload.get("stock_code", ""),
+                        corp_cls=payload.get("corp_cls", ""),
+                        filer_name=payload.get("filer_name", ""),
+                        remark=payload.get("remark", ""),
                     )
                 )
     return alerts

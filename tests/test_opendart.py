@@ -24,6 +24,11 @@ def _page_payload(page_no: int, total_page: int, size: int = 100) -> dict[str, A
                 "rcept_no": f"2025{page_no:04d}{index:06d}",
                 "report_nm": f"주요사항보고서 {page_no}-{index}",
                 "corp_name": "테스트",
+                "corp_code": "00123456",
+                "stock_code": "123450",
+                "corp_cls": "K",
+                "flr_nm": "테스트",
+                "rm": "코",
                 "rcept_dt": "20250808",
             }
             for index in range(size)
@@ -229,3 +234,19 @@ def test_begin_date_requires_end_date() -> None:
     args = argparse.Namespace(days=30, begin_date=date(2023, 6, 10), end_date=None)
     with pytest.raises(SystemExit):
         _resolve_days(parser, args)
+
+
+def test_list_fields_are_kept_and_round_trip(
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch, dart_requests: list[dict[str, list[str]]]
+) -> None:
+    from kdira.jsonl import write_sharded_jsonl
+
+    _install_responses(monkeypatch, dart_requests, lambda page: _page_payload(page, 1, size=1))
+    alert = collector.collect_open_dart(
+        days=1, pages=None, end_date=date(2025, 8, 8), sleep_seconds=0
+    ).alerts[0]
+
+    assert (alert.corp_code, alert.stock_code, alert.corp_cls) == ("00123456", "123450", "K")
+    path = tmp_path / "raw.jsonl"
+    write_sharded_jsonl(path, [collector.raw_alert_to_dict(alert)])
+    assert collector.read_raw_alerts(path) == [alert]
