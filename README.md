@@ -1,0 +1,114 @@
+# K-DIRA
+
+**K-DIRA (Korean Disclosure–Investor Reaction Alignment)**는 국내 상장사 공시를 텍스트 감성이 아니라 **공시 이후 실제 시장 반응**으로 호재·악재 라벨링하는 연구 코드입니다.
+
+- 입력: OpenDART 공시 목록·공시 원문, 일별 주가
+- 라벨: 공시 이후 [t, t+1] 시장조정 누적초과수익률을 표준화한 값(SCAR)
+- 질문: 시장 반응 라벨로 학습한 모델이 기존 텍스트 감성 분류보다 새 공시의 호재·악재를 더 잘 가려내는가
+
+이 저장소에는 **코드만** 있습니다. 데이터·모델·산출물은 커밋하지 않으며, 아래 스크립트로 각자 로컬에서 만듭니다. 특히 시세 데이터는 재배포할 수 없으므로 만드는 코드만 제공합니다.
+
+## 데이터 원천
+
+| 데이터 | 원천 | 저장소 포함 |
+|---|---|---|
+| 공시 목록 | OpenDART 공시검색 API (`list.json`) | 아니요 (수집 스크립트로 생성) |
+| 공시 원문 | OpenDART 공시서류 | 아니요 |
+| 상장 종목 목록 | KIS 종목 마스터 + OpenDART 고유번호 | 아니요 |
+| 일별 시세 | 공공데이터포털 금융위원회 주식시세정보, Hugging Face KOSPI 일별 피처 등 | 아니요 (재배포 제한) |
+
+OpenDART API 키는 환경 변수 또는 git이 무시하는 `secrets.local.env`에 둡니다.
+
+```
+OPEN_DART_API_KEY=...
+```
+
+## 설치
+
+```bash
+uv sync
+```
+
+트랜스포머 기준선(KR-FinBERT-SC)은 선택 사항입니다.
+
+```bash
+uv sync --extra transformer
+```
+
+## 파이프라인
+
+```bash
+# 1) 상장 종목 목록
+uv run python -m scripts.sync_stock_universe
+
+# 2) 공시 목록 (기간별, 페이지 상한 없이)
+uv run python -m scripts.collect_disclosures --all-pages \
+  --begin-date 2024-01-01 --end-date 2024-12-31 \
+  --output-path data/raw/opendart/backfill/2024/collected_alerts.jsonl \
+  --report-path data/raw/opendart/backfill/reports/2024.json
+
+# 3) 일별 시세 패널
+uv run python -m scripts.build_market_prices --download-hf-kospi
+
+# 4) 데이터셋 생성과 무결성 검증
+uv run python -m scripts.build_dataset
+uv run python -m scripts.verify_dataset
+
+# 5) 타당성 실험
+uv run python -m scripts.dira_feasibility
+```
+
+## 데이터셋 구조 (`data/k_dira/v1/`)
+
+| 파일 | 내용 |
+|---|---|
+| `documents.parquet` | 공시 문서: 접수일, 유효 거래일, 제목, 원문, 사건 묶음 |
+| `document_entities.parquet` | 공시–종목 연결 (PRIMARY/RELATED) |
+| `market_impacts.parquet` | 시장조정 초과수익(1·3·5일), 비정상 거래량, 교란 여부 |
+| `prices_daily.parquet` | 일별 시세 패널 (로컬 전용) |
+| `splits.parquet` | 시간 기준 분할 (Train / Validation / Test / Embargo) |
+| `manifest.json` | 모든 파일과 원천의 크기·SHA-256 |
+
+### 처리 규칙
+
+- **유효 거래일**: OpenDART 목록은 접수일(`rcept_dt`)만 주고 접수 시각은 주지 않습니다. 거래일에 접수된 공시는 그날로, 휴장일에 접수된 공시는 다음 거래일로 배정합니다.
+- **초과수익**: 종목 수익률에서 같은 시장(KOSPI/KOSDAQ) 종목들의 동일가중 평균 수익률을 뺀 값입니다.
+- **시간 분할**:
+  - Validation은 2026-01-01부터, Test는 2026-04-01부터입니다.
+  - 각 경계 직전 7일은 Embargo로 뺍니다.
+
+## 타당성 실험 라벨 (`scripts/dira_feasibility.py`)
+
+- **대상 공시**:
+  - 주요 공시 유형: 주요사항보고서, 단일판매·공급계약, 영업(잠정)실적, 배당, 증자 등
+  - 제외: 정정, 결과보고서, 신탁계약
+- **라벨**:
+  - `CAR[t,t+1] = AR_t + AR_{t+1}`, `SCAR = CAR / (σ_pre·√2)`. σ_pre는 t-61..t-2 초과수익의 표준편차입니다.
+  - SCAR ≤ −1이면 NEGATIVE, SCAR ≥ +1이면 POSITIVE, 그 외는 NEUTRAL입니다.
+- **교란 제거**: 같은 종목에 ±3일(달력일) 안에 다른 유형의 주요 공시가 있으면 뺍니다.
+- **비교 대상**:
+  - 사전 분포, 공시 유형, 메타데이터, 텍스트 TF-IDF 기준선
+  - 같은 표본 수에서 감성 라벨로 학습한 모델과 반응 라벨로 학습한 모델
+  - KR-FinBERT-SC(사전학습 감성 모델)
+  - 신뢰구간은 거래일 단위 클러스터 부트스트랩으로 구합니다.
+
+## 개발
+
+```bash
+uv run pytest
+uv run ruff check src scripts tests
+uv run mypy src
+```
+
+## 커밋 규칙
+
+접두사는 영어, 내용은 한국어로 짧게 씁니다.
+
+```
+feat: 공시 원문 수집기 추가
+fix: OpenDART 한도 초과 응답 처리
+docs: README 파이프라인 설명 보완
+refactor: 시세 패널 로딩 정리
+test: 시간 분할 경계 테스트 추가
+chore: 의존성 갱신
+```

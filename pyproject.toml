@@ -1,0 +1,59 @@
+[project]
+name = "k-dira"
+version = "0.1.0"
+description = "K-DIRA: 공시 이후 시장 반응으로 라벨링한 한국 공시 데이터셋"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "defusedxml>=0.7.1",
+    "numpy>=1.26,<3.0",
+    "pyahocorasick>=2.1,<3.0",
+    "pyarrow>=20.0,<24.0",
+    "scikit-learn>=1.7.0",
+    "scipy>=1.13",
+]
+
+[project.optional-dependencies]
+transformer = [
+    "torch>=2.6,<3.0",
+    "transformers>=4.53,<6.0",
+]
+
+[dependency-groups]
+dev = [
+    "mypy>=1.16.0",
+    "pytest>=8.4.0",
+    "ruff>=0.11.12",
+    "types-defusedxml>=0.7.0.20250822",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/kdira"]
+
+[tool.uv]
+package = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "."]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S"]
+ignore = ["S101"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+packages = ["kdira"]
+
+[[tool.mypy.overrides]]
+module = ["ahocorasick", "pyarrow", "pyarrow.*", "scipy.*", "sklearn.*", "torch", "transformers", "transformers.*"]
+ignore_missing_imports = true
