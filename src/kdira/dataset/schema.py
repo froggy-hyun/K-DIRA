@@ -26,6 +26,8 @@ class CanonicalDocument:
     event_cluster_id: str = ""
     collected_at: str = ""
     dataset_version: str = "k-dira-v1"
+    dart_corp_code: str = ""
+    dart_corp_cls: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

@@ -16,6 +16,7 @@ from typing import Any
 import pyarrow as pa
 import pyarrow.parquet as pq
 
+from kdira.dataset.code_linker import StockCodeLinker, link_disclosure
 from kdira.dataset.entity_linker import ExactContextEntityLinker
 from kdira.dataset.event_clusterer import assign_event_clusters
 from kdira.dataset.impact_labeler import build_market_impacts
@@ -28,21 +29,16 @@ from kdira.dataset.temporal import (
 )
 from kdira.jsonl import load_jsonl_payloads, resolve_jsonl_paths
 from kdira.opendart import RawDisclosure, read_raw_alerts
+from kdira.stock_history import load_stock_history
 from kdira.stock_universe import load_stock_universe
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-# 앞선 원천을 우선한다: 기존 수집분, 그다음 기간별 백필.
-DEFAULT_RAW_PATHS = (
-    PROJECT_ROOT / "data/raw/opendart/legacy/collected_alerts.jsonl",
-    PROJECT_ROOT / "data/raw/opendart/backfill/2023h2/collected_alerts.jsonl",
-    PROJECT_ROOT / "data/raw/opendart/backfill/2024/collected_alerts.jsonl",
-    PROJECT_ROOT / "data/raw/opendart/backfill/2025/collected_alerts.jsonl",
-    PROJECT_ROOT / "data/raw/opendart/backfill/2026h1/collected_alerts.jsonl",
-)
+# 3단계에서 반기별로 다시 받은 공시 목록(회사 고유번호·종목코드 포함).
+DEFAULT_RAW_ROOT = PROJECT_ROOT / "data/raw/opendart/v2"
 DEFAULT_FULL = PROJECT_ROOT / "data/fulltext/disclosure_full_content.jsonl"
-DEFAULT_STOCKS = PROJECT_ROOT / "data/reference/korea_stock_universe.csv"
-DEFAULT_PRICES = PROJECT_ROOT / "data/market/market_daily_price.parquet"
-DEFAULT_OUTPUT = PROJECT_ROOT / "data/k_dira/v1"
+DEFAULT_HISTORY = PROJECT_ROOT / "data/reference/korea_stock_history.csv"
+DEFAULT_PRICES = PROJECT_ROOT / "data/market/krx_daily_price.parquet"
+DEFAULT_OUTPUT = PROJECT_ROOT / "data/k_dira/v2"
 
 
 def main() -> None:
@@ -54,14 +50,20 @@ def main() -> None:
         default=None,
         help=(
             "원시 수집 manifest. 여러 번 지정하면 앞선 원천을 우선하고 뒤 원천의 "
-            "같은 provider·URL 행은 제외한다."
+            "같은 provider·URL 행은 제외한다. 생략하면 data/raw/opendart/v2의 반기별 목록을 쓴다."
         ),
     )
     parser.add_argument("--full-content-path", type=Path, default=DEFAULT_FULL)
-    parser.add_argument("--stock-universe-path", type=Path, default=DEFAULT_STOCKS)
+    parser.add_argument("--stock-history-path", type=Path, default=DEFAULT_HISTORY)
+    parser.add_argument(
+        "--stock-universe-path",
+        type=Path,
+        default=None,
+        help="지정하면 종목 이력 대신 이 종목 목록으로 회사명만 대조한다(k-dira-v1 재현용).",
+    )
     parser.add_argument("--prices", type=Path, default=DEFAULT_PRICES)
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT)
-    parser.add_argument("--dataset-version", default="k-dira-v1")
+    parser.add_argument("--dataset-version", default="k-dira-v2")
     parser.add_argument("--minimum-document-count", type=int, default=500_000)
     parser.add_argument("--minimum-price-row-count", type=int, default=3_000_000)
     parser.add_argument("--minimum-price-stock-count", type=int, default=2_000)
@@ -69,9 +71,21 @@ def main() -> None:
     parser.add_argument("--test-start", type=date.fromisoformat, default=date(2026, 4, 1))
     args = parser.parse_args()
     # manifest는 저장소 기준 논리 경로를 기록하므로 상대 경로 인자를 절대 경로로 맞춘다.
-    for name in ("full_content_path", "stock_universe_path", "prices", "output_dir"):
-        setattr(args, name, getattr(args, name).absolute())
-    raw_paths: list[Path] = [path.absolute() for path in args.raw_path or DEFAULT_RAW_PATHS]
+    for name in (
+        "full_content_path",
+        "stock_history_path",
+        "stock_universe_path",
+        "prices",
+        "output_dir",
+    ):
+        if getattr(args, name) is not None:
+            setattr(args, name, getattr(args, name).absolute())
+    raw_paths: list[Path] = [
+        path.absolute()
+        for path in args.raw_path or sorted(DEFAULT_RAW_ROOT.glob("*/collected_alerts.jsonl"))
+    ]
+    if not raw_paths:
+        raise SystemExit("공시 목록 원천이 없다. --raw-path를 지정한다.")
     _refuse_other_version_output(args.output_dir, args.dataset_version)
 
     prices = load_prices(args.prices)
@@ -87,7 +101,16 @@ def main() -> None:
     full_by_url = {
         str(row.get("source_url", "")): row for row in full_rows if row.get("source_url")
     }
-    linker = ExactContextEntityLinker(load_stock_universe(args.stock_universe_path))
+    code_linker: StockCodeLinker | None = None
+    if args.stock_universe_path is not None:
+        stock_source = args.stock_universe_path
+        linker = ExactContextEntityLinker(load_stock_universe(stock_source))
+    else:
+        stock_source = args.stock_history_path
+        history = load_stock_history(stock_source)
+        linker = ExactContextEntityLinker([entry.to_universe_entry() for entry in history])
+        code_linker = StockCodeLinker(history)
+    link_status: Counter[str] = Counter()
 
     documents: list[CanonicalDocument] = []
     entities: list[DocumentEntity] = []
@@ -122,6 +145,9 @@ def main() -> None:
             published_precision=publication.precision,
             market_session=publication.market_session,
             effective_trade_date=trade_date,
+            dart_corp_code=raw.corp_code,
+            dart_corp_cls=raw.corp_cls,
+            dataset_version=args.dataset_version,
         )
         documents.append(document)
         result = linker.link(
@@ -130,7 +156,20 @@ def main() -> None:
             body=f"{raw.snippet} {full_text}",
             source_type=raw.source_type,
         )
-        entities.extend(result.links)
+        if code_linker is None or not raw.corp_code:
+            # 고유번호가 없는 예전 수집분은 회사명 대조 결과를 그대로 쓴다.
+            link_status["name_match_only"] += 1
+            entities.extend(result.links)
+            continue
+        linked, status = link_disclosure(
+            code_linker,
+            document_id=document_id,
+            stock_code=raw.stock_code,
+            day=publication.published_at_kst[:10],
+            name_links=result.links,
+        )
+        link_status[status] += 1
+        entities.extend(linked)
 
     documents = list({row.document_id: row for row in documents}.values())
     if len(documents) < args.minimum_document_count:
@@ -208,10 +247,14 @@ def main() -> None:
         "unconfounded_impact_split_count": dict(
             sorted(Counter(split_by_document[row.document_id] for row in eligible_impacts).items())
         ),
+        "entity_linking": {
+            "method": "name_match" if code_linker is None else "dart_stock_code",
+            "status_count": dict(sorted(link_status.items())),
+        },
         "raw_source": _sources_manifest(raw_paths),
         **({"raw_source_merge": raw_merge} if len(raw_paths) > 1 else {}),
         "full_content_source": _source_manifest(args.full_content_path),
-        "stock_universe_source": _source_manifest(args.stock_universe_path),
+        "stock_universe_source": _source_manifest(stock_source),
         "price_source": _source_manifest(args.prices),
         "files": file_manifest(args.output_dir),
     }

@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any, cast
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_DATASET = PROJECT_ROOT / "data/k_dira/v1"
+DEFAULT_DATASET = PROJECT_ROOT / "data/k_dira/v2"
 REQUIRED_FILES = {
     "document_entities.parquet",
     "documents.parquet",
