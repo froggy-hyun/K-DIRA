@@ -8,6 +8,8 @@ K-DIRA (Korean Disclosure–Investor Reaction Alignment)는 국내 상장사 공
 
 이 저장소에는 코드만 있습니다. 데이터·모델·산출물은 커밋하지 않으며, 아래 스크립트로 각자 로컬에서 만듭니다. 특히 시세 데이터는 재배포할 수 없으므로 만드는 코드만 제공합니다.
 
+연구 진행 순서와 단계별 목표는 [docs/ROADMAP.md](docs/ROADMAP.md)에 있습니다.
+
 ## 데이터 원천
 
 | 데이터 | 원천 | 저장소 포함 |
