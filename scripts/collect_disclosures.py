@@ -52,19 +52,28 @@ def main() -> None:
     parser.add_argument("--report-path", type=Path, default=DEFAULT_REPORT_PATH)
     parser.add_argument("--env-file", type=Path, default=PROJECT_ROOT / "secrets.local.env")
     parser.add_argument("--reuse-existing", action="store_true")
+    parser.add_argument(
+        "--resume",
+        action="store_true",
+        help="이전 리포트의 완료 기간은 건너뛰고 기존 수집분에 이어 붙인다.",
+    )
     parser.add_argument("--force-overwrite", action="store_true")
     args = parser.parse_args()
     days = _resolve_days(parser, args)
 
     load_local_env(args.env_file)
     existing = read_raw_alerts(args.output_path)
+    done_windows = _completed_windows(args.report_path) if args.resume else []
     result = collect_open_dart(
         days=days,
         pages=None if args.all_pages else args.pages,
         end_date=args.end_date,
         sleep_seconds=args.sleep_seconds,
+        skip_windows=set(done_windows),
     )
-    alerts = merge_raw_alerts([*(existing if args.reuse_existing else []), *result.alerts])
+    result.status.completed_windows[:0] = done_windows
+    reuse = args.reuse_existing or args.resume
+    alerts = merge_raw_alerts([*(existing if reuse else []), *result.alerts])
     should_write = should_write_raw_alerts(
         existing_count=len(existing),
         next_count=len(alerts),
@@ -93,6 +102,14 @@ def main() -> None:
         encoding="utf-8",
     )
     print(json.dumps(report, ensure_ascii=False))
+
+
+def _completed_windows(report_path: Path) -> list[str]:
+    if not report_path.exists():
+        return []
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    statuses = report.get("provider_statuses", [])
+    return [str(name) for status in statuses for name in status.get("completed_windows", [])]
 
 
 def _resolve_days(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
