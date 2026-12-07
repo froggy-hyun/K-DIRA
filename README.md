@@ -15,7 +15,7 @@ K-DIRA (Korean Disclosure–Investor Reaction Alignment)는 국내 상장사 공
 | 데이터 | 원천 | 저장소 포함 |
 |---|---|---|
 | 공시 목록 | OpenDART 공시검색 API (`list.json`), 회사 고유번호·종목코드 포함 | 아니요 (수집 스크립트로 생성) |
-| 공시 원문 | OpenDART 공시서류 | 아니요 |
+| 공시 원문 | OpenDART 공시서류 원본 API (`document.xml`), 실험 대상 중요 공시만 | 아니요 (수집 스크립트로 생성) |
 | 종목 이력 | KRX 일별 매매정보에서 만든 상장·상장폐지 이력 + OpenDART 고유번호 | 아니요 |
 | 일별 시세 | KRX Open API 일별 매매정보(유가증권·코스닥·코넥스, 상장폐지 종목 포함) | 아니요 (재배포 제한) |
 
@@ -24,6 +24,7 @@ K-DIRA (Korean Disclosure–Investor Reaction Alignment)는 국내 상장사 공
 ```
 OPEN_DART_API_KEY=...
 OPEN_DART_API_KEY_2=...
+OPEN_DART_API_KEY_3=...
 KRX_SERVICE_KEY=...
 ```
 
@@ -61,11 +62,17 @@ uv run python -m scripts.collect_disclosures --all-pages --resume \
 uv run python -m scripts.build_dataset
 uv run python -m scripts.verify_dataset
 
-# 5) 타당성 실험
+# 5) 실험 대상 중요 공시의 원문을 받고 본문을 뽑은 뒤, 원문을 넣어 데이터셋을 다시 만듭니다.
+uv run python -m scripts.collect_documents --sleep-seconds 0.2
+uv run python -m scripts.extract_documents
+uv run python -m scripts.build_dataset
+uv run python -m scripts.verify_dataset
+
+# 6) 타당성 실험
 uv run python -m scripts.dira_feasibility --output-dir reports/dira-feasibility-v2/full
 ```
 
-`--resume`은 앞선 수집 리포트에서 끝난 구간을 건너뜁니다. 한도에 걸려 멈추면 다음 날 같은 명령으로 이어받습니다.
+`--resume`은 앞선 수집 리포트에서 끝난 구간을 건너뜁니다. 한도에 걸려 멈추면 다음 날 같은 명령으로 이어받습니다. 원문 수집도 같은 명령을 다시 실행하면 받지 않은 공시만 받습니다. 원문은 공시 1건에 요청 1번이라 약 11만 건에 인증키 3개로 이틀이 걸립니다.
 
 ## 데이터셋 구조 (`data/k_dira/v2/`)
 
