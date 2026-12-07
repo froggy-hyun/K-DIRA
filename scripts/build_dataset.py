@@ -35,7 +35,7 @@ from kdira.stock_universe import load_stock_universe
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 # 3단계에서 반기별로 다시 받은 공시 목록(회사 고유번호·종목코드 포함).
 DEFAULT_RAW_ROOT = PROJECT_ROOT / "data/raw/opendart/v2"
-DEFAULT_FULL = PROJECT_ROOT / "data/fulltext/disclosure_full_content.jsonl"
+DEFAULT_FULL = PROJECT_ROOT / "data/fulltext/v2/disclosure_full_content.jsonl"
 DEFAULT_HISTORY = PROJECT_ROOT / "data/reference/korea_stock_history.csv"
 DEFAULT_PRICES = PROJECT_ROOT / "data/market/krx_daily_price.parquet"
 DEFAULT_OUTPUT = PROJECT_ROOT / "data/k_dira/v2"

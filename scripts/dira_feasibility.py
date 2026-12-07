@@ -38,6 +38,7 @@ LABELS = ("NEGATIVE", "NEUTRAL", "POSITIVE")
 SCAR_THRESHOLD = 1.0
 PRE_WINDOW = 60
 MIN_PRE_OBSERVATIONS = 40
+_RCEPT_NO = re.compile(r"rcpNo=(\d{14})")
 BRACKET_PREFIX = re.compile(r"^(\[[^\]]*\]\s*)+")
 TRAILING_PAREN = re.compile(r"\([^()]*\)$")
 MATERIAL_KEYWORDS = (
@@ -80,6 +81,12 @@ MATERIAL_KEYWORDS = (
     "공개매수",
 )
 EXCLUDED_KEYWORDS = ("결과보고서", "신탁계약", "종료보고서")
+
+
+def _rcept_no(source_url: str) -> str:
+    """공시 URL의 접수번호. 없으면 다른 공시보다 뒤로 가도록 큰 값을 준다."""
+    match = _RCEPT_NO.search(source_url)
+    return match.group(1) if match else "9" * 14
 
 
 def normalize_report_type(report_name: str) -> tuple[str, bool]:
@@ -203,6 +210,7 @@ def build_events(dataset_dir: Path) -> tuple[list[dict[str, Any]], dict[str, Any
         columns=[
             "document_id",
             "source_type",
+            "source_url",
             "title",
             "snippet",
             "full_text",
@@ -241,9 +249,13 @@ def build_events(dataset_dir: Path) -> tuple[list[dict[str, Any]], dict[str, Any
             continue
         funnel["material"] += 1
         key = (stock_code, str(document["effective_trade_date"]), report_type)
-        if key in candidates and candidates[key]["document_id"] <= document["document_id"]:
+        # 같은 종목·거래일·유형이 여러 건이면 먼저 접수된 공시를 쓴다.
+        # 문서 ID(해시)로 고르면 원문 유무에 따라 ID가 바뀔 때 고르는 공시도 바뀐다.
+        order = (_rcept_no(str(document["source_url"])), document["document_id"])
+        if key in candidates and candidates[key]["order"] <= order:
             continue
         candidates[key] = {
+            "order": order,
             "document_id": document["document_id"],
             "stock_code": stock_code,
             "effective_trade_date": str(document["effective_trade_date"]),
@@ -259,6 +271,8 @@ def build_events(dataset_dir: Path) -> tuple[list[dict[str, Any]], dict[str, Any
             "strict_confounded": strict_confounded.get((document["document_id"], stock_code), True),
         }
     funnel["material_dedup_stock_date_type"] = len(candidates)
+    for candidate in candidates.values():
+        del candidate["order"]
 
     by_stock: dict[str, list[tuple[date, str]]] = defaultdict(list)
     for stock_code, trade_date, report_type in candidates:
