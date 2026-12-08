@@ -6,7 +6,7 @@ K-DIRA (Korean Disclosure–Investor Reaction Alignment)는 국내 상장사 공
 - 라벨: 공시 이후 [t, t+1] 시장조정 누적초과수익률을 표준화한 값(SCAR)
 - 질문: 시장 반응 라벨로 학습한 모델이 기존 텍스트 감성 분류보다 새 공시의 호재·악재를 더 잘 가려내는가
 
-이 저장소에는 코드만 있습니다. 데이터는 공개본(설명서: [docs/DATASET_CARD.md](docs/DATASET_CARD.md))으로 따로 배포하며, 아래 스크립트로 처음부터 다시 만들 수도 있습니다.
+이 저장소에는 코드만 있습니다. 데이터는 GitHub 릴리스 [k-dira-v2](https://github.com/froggy-hyun/K-DIRA/releases/tag/k-dira-v2)로 배포하며(CC BY 4.0, 설명서: [docs/DATASET_CARD.md](docs/DATASET_CARD.md)), 아래 스크립트로 처음부터 다시 만들 수도 있습니다.
 
 연구 진행 순서와 단계별 목표는 [docs/ROADMAP.md](docs/ROADMAP.md)에 있습니다.
 

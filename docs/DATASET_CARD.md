@@ -6,6 +6,8 @@ K-DIRA(Korean Disclosure–Investor Reaction Alignment)는 한국 상장사 공�
 - 실험 표본: 중요 공시 112,610건과 SCAR 라벨, 공시 원문
 - 시세: KRX 일별 매매정보 2014-07-01 ~ 2026-12-04, 상장폐지 종목 포함 3,593종목
 - 코드와 재현 절차: https://github.com/froggy-hyun/K-DIRA
+- 내려받기: https://github.com/froggy-hyun/K-DIRA/releases/tag/k-dira-v2
+- 라이선스: CC BY 4.0
 
 ## 구성
 
@@ -84,6 +86,22 @@ K-DIRA(Korean Disclosure–Investor Reaction Alignment)는 한국 상장사 공�
 - silver: 2,700건(라벨별 900건), 2020-06 ~ 2024-06 공시. 규칙 기반 라벨(STRICT_RULE_SILVER_V1)이고 검토를 거치지 않았습니다.
 - gold_confirmatory, gold_auxiliary: 각 600건, 2026-04 ~ 07 공시. 사람이 아니라 AI가 판정했습니다. Qwen3-4B가 초안을 만들고 Codex AI 검토자 2명이 독립으로 판정했으며, 판정이 다르면 AI 판정자가 정했습니다.
 - `sentiment_full_content.jsonl`: 위 공시들의 원문(3,900건 중 3,867건)
+
+## 내려받기
+
+릴리스 첨부 파일은 폴더 없이 올라가 있으므로, 받은 뒤 아래처럼 폴더에 나눠 둡니다(파일 이름의 `__`가 폴더 구분입니다).
+
+```bash
+gh release download k-dira-v2 --repo froggy-hyun/K-DIRA --dir k-dira-v2
+cd k-dira-v2
+for f in *__*; do mkdir -p "$(dirname "${f//__//}")"; mv "$f" "${f//__//}"; done
+shasum -a 256 -c SHA256SUMS
+```
+
+## 라이선스
+
+- 이 데이터셋은 CC BY 4.0(https://creativecommons.org/licenses/by/4.0/)으로 공개합니다. 출처를 밝히면 상업적 이용을 포함해 자유롭게 쓰고 고칠 수 있습니다.
+- 출처 표시: "K-DIRA v2 (https://github.com/froggy-hyun/K-DIRA)". 시세에서 나온 값을 쓰면 "한국거래소 통계정보"도 함께 밝혀 주십시오.
 
 ## 출처와 이용
 
