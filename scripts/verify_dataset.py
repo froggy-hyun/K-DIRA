@@ -28,12 +28,17 @@ SOURCE_MANIFEST_KEYS = (
 def main() -> None:
     parser = argparse.ArgumentParser(description="K-DIRA 파일의 크기와 SHA-256을 검증한다.")
     parser.add_argument("--dataset-dir", type=Path, default=DEFAULT_DATASET)
+    parser.add_argument(
+        "--skip-sources",
+        action="store_true",
+        help="원천 파일 없이 데이터셋 파일만 검증한다(공개본을 받은 경우).",
+    )
     args = parser.parse_args()
 
     dataset_dir = args.dataset_dir.resolve()
     manifest_path = dataset_dir / "manifest.json"
     manifest = _load_manifest(manifest_path)
-    errors = verify_dataset(dataset_dir, manifest)
+    errors = verify_dataset(dataset_dir, manifest, check_sources=not args.skip_sources)
     result = {
         "dataset_version": manifest.get("dataset_version"),
         "dataset_dir": str(dataset_dir),
@@ -46,7 +51,9 @@ def main() -> None:
         raise SystemExit(1)
 
 
-def verify_dataset(dataset_dir: Path, manifest: dict[str, Any]) -> list[str]:
+def verify_dataset(
+    dataset_dir: Path, manifest: dict[str, Any], *, check_sources: bool = True
+) -> list[str]:
     errors: list[str] = []
     if manifest.get("schema_version") != "k-dira-quality/v1":
         errors.append("지원하지 않는 manifest schema입니다.")
@@ -83,8 +90,9 @@ def verify_dataset(dataset_dir: Path, manifest: dict[str, Any]) -> list[str]:
             continue
         if _sha256(path) != str(entry.get("sha256", "")):
             errors.append(f"SHA-256이 다릅니다: {name}")
-    for key in SOURCE_MANIFEST_KEYS:
-        errors.extend(_verify_source_manifest(key, manifest.get(key)))
+    if check_sources:
+        for key in SOURCE_MANIFEST_KEYS:
+            errors.extend(_verify_source_manifest(key, manifest.get(key)))
     return errors
 
 
