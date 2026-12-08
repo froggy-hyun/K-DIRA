@@ -81,6 +81,11 @@ def main() -> None:
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT)
     parser.add_argument("--finbert-dir", type=Path, default=DEFAULT_FINBERT)
     parser.add_argument("--bert-output-dir", type=Path, default=DEFAULT_BERT_OUTPUT)
+    parser.add_argument(
+        "--bert-checkpoint",
+        type=Path,
+        help="test 단계에서 validation.json의 체크포인트 대신 쓸 경로(다른 환경 재현용).",
+    )
     parser.add_argument("--silver", type=Path, default=DEFAULT_SILVER)
     parser.add_argument("--silver-full", type=Path, default=DEFAULT_SILVER_FULL)
     parser.add_argument("--gold", type=Path, default=DEFAULT_GOLD)
@@ -319,7 +324,7 @@ def train_bert(
         )
         metrics = evaluate(validation, probabilities)
         log(f"epoch {epoch} validation macro_f1 {metrics['macro_f1']}")
-        results.append({"epoch": epoch, "checkpoint": str(checkpoint), "validation": metrics})
+        results.append({"epoch": epoch, "checkpoint": _relative(checkpoint), "validation": metrics})
     return results
 
 
@@ -402,7 +407,7 @@ def run_test(args: argparse.Namespace) -> None:
         probabilities[name] = model.predict(test)
         validation_probabilities[name] = model.predict(validation)
         log(f"{name} done")
-    checkpoint = Path(selection["chosen_checkpoint"])
+    checkpoint = args.bert_checkpoint or PROJECT_ROOT / selection["chosen_checkpoint"]
     probabilities["R-bert"] = bert_reaction(test, checkpoint)
     validation_probabilities["R-bert"] = bert_reaction(validation, checkpoint)
     log("R-bert done")
@@ -584,6 +589,13 @@ def gold_overlap(rows: list[dict[str, Any]], gold_path: Path) -> dict[str, Any]:
             label: dict(Counter(b for a, b in pairs if a == label)) for label in LABELS
         },
     }
+
+
+def _relative(path: Path) -> str:
+    try:
+        return str(path.resolve().relative_to(PROJECT_ROOT))
+    except ValueError:
+        return str(path)
 
 
 def _write(path: Path, payload: dict[str, Any]) -> None:

@@ -6,7 +6,7 @@ K-DIRA (Korean Disclosure–Investor Reaction Alignment)는 국내 상장사 공
 - 라벨: 공시 이후 [t, t+1] 시장조정 누적초과수익률을 표준화한 값(SCAR)
 - 질문: 시장 반응 라벨로 학습한 모델이 기존 텍스트 감성 분류보다 새 공시의 호재·악재를 더 잘 가려내는가
 
-이 저장소에는 코드만 있습니다. 데이터·모델·산출물은 커밋하지 않으며, 아래 스크립트로 각자 로컬에서 만듭니다. 특히 시세 데이터는 재배포할 수 없으므로 만드는 코드만 제공합니다.
+이 저장소에는 코드만 있습니다. 데이터는 공개본(설명서: [docs/DATASET_CARD.md](docs/DATASET_CARD.md))으로 따로 배포하며, 아래 스크립트로 처음부터 다시 만들 수도 있습니다.
 
 연구 진행 순서와 단계별 목표는 [docs/ROADMAP.md](docs/ROADMAP.md)에 있습니다.
 
@@ -17,7 +17,7 @@ K-DIRA (Korean Disclosure–Investor Reaction Alignment)는 국내 상장사 공
 | 공시 목록 | OpenDART 공시검색 API (`list.json`), 회사 고유번호·종목코드 포함 | 아니요 (수집 스크립트로 생성) |
 | 공시 원문 | OpenDART 공시서류 원본 API (`document.xml`), 실험 대상 중요 공시만 | 아니요 (수집 스크립트로 생성) |
 | 종목 이력 | KRX 일별 매매정보에서 만든 상장·상장폐지 이력 + OpenDART 고유번호 | 아니요 |
-| 일별 시세 | KRX Open API 일별 매매정보(유가증권·코스닥·코넥스, 상장폐지 종목 포함) | 아니요 (재배포 제한) |
+| 일별 시세 | KRX Open API 일별 매매정보(유가증권·코스닥·코넥스, 상장폐지 종목 포함) | 아니요 (공개본에 포함) |
 
 인증키는 환경 변수 또는 git이 무시하는 `secrets.local.env`에 둡니다. OpenDART 키를 여러 개 두면 한도에 걸릴 때 다음 키로 넘어갑니다.
 
@@ -28,7 +28,7 @@ OPEN_DART_API_KEY_3=...
 KRX_SERVICE_KEY=...
 ```
 
-KRX 자료는 비상업적 용도로만 쓸 수 있고 제3자에게 제공할 수 없습니다. 출처는 "한국거래소 통계정보"로 밝힙니다.
+KRX 자료의 출처는 "한국거래소 통계정보"로 밝힙니다.
 
 ## 설치
 
@@ -70,6 +70,13 @@ uv run python -m scripts.verify_dataset
 
 # 6) 타당성 실험
 uv run python -m scripts.dira_feasibility --output-dir reports/dira-feasibility-v2/full
+
+# 7) 본 실험: Validation으로 학습 기간·에폭을 고른 뒤 Test를 한 번 평가합니다.
+uv run --extra transformer python -m scripts.dira_main validation
+uv run --extra transformer python -m scripts.dira_main test
+
+# 8) 공개본 만들기 (data/release/k-dira-v2)
+uv run python -m scripts.export_release
 ```
 
 `--resume`은 앞선 수집 리포트에서 끝난 구간을 건너뜁니다. 한도에 걸려 멈추면 다음 날 같은 명령으로 이어받습니다. 원문 수집도 같은 명령을 다시 실행하면 받지 않은 공시만 받습니다. 원문은 공시 1건에 요청 1번이라 약 11만 건에 인증키 3개로 이틀이 걸립니다.
@@ -81,7 +88,7 @@ uv run python -m scripts.dira_feasibility --output-dir reports/dira-feasibility-
 | `documents.parquet` | 공시 문서: 접수일, 유효 거래일, 제목, 원문, 사건 묶음 |
 | `document_entities.parquet` | 공시–종목 연결 (PRIMARY/RELATED) |
 | `market_impacts.parquet` | 시장조정 초과수익(1·3·5일), 비정상 거래량, 교란 여부 |
-| `prices_daily.parquet` | 일별 시세 패널 (로컬 전용) |
+| `prices_daily.parquet` | 일별 시세 패널 |
 | `splits.parquet` | 시간 기준 분할 (Train / Validation / Test / Embargo) |
 | `manifest.json` | 모든 파일과 원천의 크기·SHA-256 |
 
