@@ -8,7 +8,7 @@ K-DIRA (Korean Disclosure–Investor Reaction Alignment)는 국내 상장사 공
 
 이 저장소에는 코드만 있습니다. 데이터는 GitHub 릴리스 [k-dira-v2](https://github.com/froggy-hyun/K-DIRA/releases/tag/k-dira-v2)로 배포하며(CC BY 4.0, 설명서: [docs/DATASET_CARD.md](docs/DATASET_CARD.md)), 아래 스크립트로 처음부터 다시 만들 수도 있습니다.
 
-연구 진행 순서와 단계별 목표는 [docs/ROADMAP.md](docs/ROADMAP.md)에 있습니다.
+연구 진행 순서와 단계별 목표는 [docs/ROADMAP.md](docs/ROADMAP.md)(1차, 완료)와 [docs/ROADMAP2.md](docs/ROADMAP2.md)(2차, 진행 중)에 있습니다.
 
 ## 데이터 원천
 
