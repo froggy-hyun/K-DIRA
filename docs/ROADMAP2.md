@@ -165,7 +165,7 @@
 
 결과 기록:
 
-- 실행: 2026-12-08, `scripts/earnings_features.py --span all`(약 3시간 10분, 4·5단계와 동시에 돌려 느려짐), 결과 `reports/roadmap2/step3/report.json`.
+- 실행: 2026-12-08, `scripts/earnings_features.py --span all`(약 1시간 50분, 4·5단계와 동시에 돌려 느려짐), 결과 `reports/roadmap2/step3/report.json`.
 - 평가 대상: 2018 ~ 2025년 실적 공시 19,308건(NEG 3,310 / NEU 12,334 / POS 3,664). 영업이익 손익 상태를 뽑은 비율은 93.7%입니다(흑자지속 60.7%, 적자지속 15.4%, 적자전환 8.9%, 흑자전환 8.7%, 못 뽑음 6.3%).
 - 결과(실적 공시만, 8개 연도 합침)
 
