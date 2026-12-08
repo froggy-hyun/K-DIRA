@@ -1,4 +1,4 @@
-# K-DIRA v2 데이터셋
+# K-DIRA v3 데이터셋
 
 K-DIRA(Korean Disclosure–Investor Reaction Alignment)는 한국 상장사 공시에 주가 반응으로 호재·악재 라벨을 붙인 데이터셋입니다. 문장의 감성 대신 공시 직후 이틀의 시장조정 초과수익(SCAR)으로 NEGATIVE / NEUTRAL / POSITIVE를 정합니다.
 
@@ -6,7 +6,8 @@ K-DIRA(Korean Disclosure–Investor Reaction Alignment)는 한국 상장사 공�
 - 실험 표본: 중요 공시 112,610건과 SCAR 라벨, 공시 원문
 - 시세: KRX 일별 매매정보 2014-07-01 ~ 2026-12-04, 상장폐지 종목 포함 3,593종목
 - 코드와 재현 절차: https://github.com/froggy-hyun/K-DIRA
-- 내려받기: https://github.com/froggy-hyun/K-DIRA/releases/tag/k-dira-v2
+- 내려받기: https://github.com/froggy-hyun/K-DIRA/releases/tag/k-dira-v3
+- v3에서 바뀐 점: v2 파일은 그대로 두고, 라벨 정의별 반응 값, 실적 공시 숫자, 2차 연구(연도별 순차 평가 등) 결과를 더했습니다. 아래 "v3에서 더한 파일"을 보십시오.
 - 라이선스: CC BY 4.0
 
 ## 구성
@@ -22,6 +23,9 @@ K-DIRA(Korean Disclosure–Investor Reaction Alignment)는 한국 상장사 공�
 | `dataset/splits.parquet` | 시간 분할 | 2,677,172 |
 | `dataset/manifest.json` | 빌드 설정과 원천 파일의 크기·SHA-256 | |
 | `reference/korea_stock_history.csv` | 종목 이력: 첫·마지막 거래일, 이름·시장 변경 | 3,593 |
+| `benchmark/label_variants.parquet` | 반응 구간별 CAR·SCAR(t, t+1, t+2, t+5) | 112,610 |
+| `benchmark/earnings_features.parquet` | 실적 공시 표의 매출액·영업이익·순이익과 증감률 | 28,380 |
+| `benchmark/results/roadmap2/` | 2차 연구 결과: 연도별 순차 평가 예측과 단계별 보고서 | |
 | `labels/` | 비교용 감성 라벨(silver 2,700건, gold 600건씩 2개)과 그 공시 원문 | |
 | `SHA256SUMS` | 모든 파일의 SHA-256 | |
 
@@ -80,6 +84,56 @@ K-DIRA(Korean Disclosure–Investor Reaction Alignment)는 한국 상장사 공�
 
 설계와 가설은 Test 실행 전에 저장소 `docs/ROADMAP.md` 6단계에 고정했습니다. 신뢰구간과 공시 유형별 결과는 `benchmark/results/test.json`에 있습니다.
 
+## v3에서 더한 파일
+
+### 라벨 정의별 반응 값 (`benchmark/label_variants.parquet`)
+
+다른 라벨 정의를 직접 만들어 볼 수 있도록 반응 구간마다 값을 넣었습니다. `rcept_no`, `stock_code`로 실험 표본과 연결합니다.
+
+| 열 | 뜻 |
+|---|---|
+| `car_t0`, `scar_t0` | 공시일 하루(t)의 초과수익과 SCAR(√1로 나눔) |
+| `car_t1`, `scar_t1` | t ~ t+1. 기본 라벨과 같은 값입니다. |
+| `car_t2`, `scar_t2` | t ~ t+2(√3으로 나눔). 이후 시세가 없는 203건은 빈 값 |
+| `car_t5`, `scar_t5` | t ~ t+5(√6으로 나눔). 이후 시세가 없는 346건은 빈 값 |
+
+- σ_pre는 모든 구간에서 같습니다(t-61 ~ t-2).
+- 연구에서 쓴 정의: 임계 0.5 / 1.0 / 1.5(t+1), 구간 t / t+2 / t+5(임계 1.0), 표준화 없이 |CAR| ≥ 2%(t+1). 모든 정의에서 반응 라벨 모델이 감성 모델보다 높았습니다(`step1_label_robustness.json`).
+
+### 실적 공시 숫자 (`benchmark/earnings_features.parquet`)
+
+실적 공시(영업(잠정)실적, 매출액또는손익구조30%이상변동 등, 결산실적공시예고 제외) 본문 표에서 뽑은 값입니다. 단위는 공시에 적힌 그대로(대개 원 또는 백만 원)라 회사 사이 크기 비교에는 쓰지 마십시오.
+
+| 열 | 뜻 |
+|---|---|
+| `{revenue, operating_income, net_income}_current` | 당기(당해 실적) 값 |
+| `..._prior_year` | 1년 전 같은 기간 값(잠정실적의 전년동기, 손익구조 변동의 직전사업연도) |
+| `..._yoy` | (당기 − 1년 전) / \|1년 전\|, ±5로 자름. 1년 전이 0이거나 없으면 빈 값 |
+| `..._turn` | turn_profit(흑자전환) / turn_loss(적자전환) / loss_continue / profit_continue / unknown |
+| `operating_income_prior_quarter`, `operating_income_qoq` | 잠정실적의 직전 분기 영업이익과 증감률 |
+
+- 28,380건 중 하나라도 숫자를 뽑은 공시는 26,977건, 영업이익 증감률이 있는 공시는 26,639건입니다.
+
+### 2차 연구 결과 (`benchmark/results/roadmap2/`)
+
+| 파일 | 내용 |
+|---|---|
+| `walk_forward_predictions.parquet` | 2018 ~ 2025년 각 연도를 그 전 해 12-24까지 자료로 학습해 예측한 확률. 열: `year`, `train_span`(1y / 3y / all), `model`, `rcept_no`, `stock_code`, `p_negative`, `p_neutral`, `p_positive` |
+| `step1_label_robustness.json` | 라벨 정의 7개별 결과 |
+| `step2_walk_forward.json`, `step2_type_drift.json` | 연도별 순차 평가, 공시 유형별 반응 방향의 연도별 변화 |
+| `step3_earnings_features.json` | 실적 숫자 특징을 더한 모델 결과 |
+| `step4_scar_ranking.json` | SCAR 순위(Spearman) 평가 |
+| `step5_bert_settings.json` | 미세조정 KR-FinBERT 설정별 결과 |
+| `step6_freeze.json` | 전향적 검증용 모델 고정 기록(파일 해시) |
+
+주요 결과(연도별 순차 평가, 2018 ~ 2025, 77,270건, 학습 기간 3년):
+
+| 비교 | macro-F1 차이 | 95% 구간 |
+|---|---|---|
+| 원문 TF-IDF(반응) − KR-FinBERT-SC(감성) | +0.081 | +0.075 ~ +0.086 |
+| 원문 − 제목(둘 다 반응) | +0.036 | +0.032 ~ +0.040 |
+| 반응 라벨 2,700건 − 감성 silver 2,700건 | +0.070 | +0.061 ~ +0.080 |
+
 ## 감성 라벨 (`labels/`)
 
 - 이전 프로젝트(K-FNSPID v4)에서 만든 공시 감성 라벨입니다. 문서 ID 체계가 달라 접수번호(`source_url`의 rcpNo)로 연결합니다.
@@ -92,8 +146,8 @@ K-DIRA(Korean Disclosure–Investor Reaction Alignment)는 한국 상장사 공�
 릴리스 첨부 파일은 폴더 없이 올라가 있으므로, 받은 뒤 아래처럼 폴더에 나눠 둡니다(파일 이름의 `__`가 폴더 구분입니다).
 
 ```bash
-gh release download k-dira-v2 --repo froggy-hyun/K-DIRA --dir k-dira-v2
-cd k-dira-v2
+gh release download k-dira-v3 --repo froggy-hyun/K-DIRA --dir k-dira-v3
+cd k-dira-v3
 for f in *__*; do mkdir -p "$(dirname "${f//__//}")"; mv "$f" "${f//__//}"; done
 shasum -a 256 -c SHA256SUMS
 ```
@@ -101,7 +155,7 @@ shasum -a 256 -c SHA256SUMS
 ## 라이선스
 
 - 이 데이터셋은 CC BY 4.0(https://creativecommons.org/licenses/by/4.0/)으로 공개합니다. 출처를 밝히면 상업적 이용을 포함해 자유롭게 쓰고 고칠 수 있습니다.
-- 출처 표시: "K-DIRA v2 (https://github.com/froggy-hyun/K-DIRA)". 시세에서 나온 값을 쓰면 "한국거래소 통계정보"도 함께 밝혀 주십시오.
+- 출처 표시: "K-DIRA v3 (https://github.com/froggy-hyun/K-DIRA)". 시세에서 나온 값을 쓰면 "한국거래소 통계정보"도 함께 밝혀 주십시오.
 
 ## 출처와 이용
 
@@ -114,11 +168,11 @@ shasum -a 256 -c SHA256SUMS
 - 접수 시각이 없어 장중·장후 공시를 구분하지 못합니다. 같은 날 접수 공시는 모두 그날을 t로 둡니다.
 - 시세 자료가 2014-07부터라 그보다 먼저 상장폐지된 종목은 없습니다.
 - 원문은 실험 표본과 감성 라벨 공시에만 있습니다. 나머지 공시는 제목·서식명만 있습니다.
-- Test 기간은 8개월입니다. 학습 기간을 최근으로 좁힐수록 Validation 성능이 높았으므로, 공시 문구와 반응의 관계는 시기에 따라 바뀝니다.
+- Test 기간은 8개월입니다. 공시 유형별 반응 방향은 해마다 조금씩 바뀝니다(인접 연도 순위 상관 0.49 ~ 0.77). 다만 2018 ~ 2025년 순차 평가에서 학습 기간(1년 / 3년 / 전체)에 따른 macro-F1 차이는 없었습니다.
 
 ## 인용
 
 ```
-K-DIRA: Korean Disclosure–Investor Reaction Alignment, v2 (2026-12-08).
+K-DIRA: Korean Disclosure–Investor Reaction Alignment, v3 (2026-12-09).
 https://github.com/froggy-hyun/K-DIRA
 ```

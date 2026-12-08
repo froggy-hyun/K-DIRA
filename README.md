@@ -6,7 +6,7 @@ K-DIRA (Korean Disclosure–Investor Reaction Alignment)는 국내 상장사 공
 - 라벨: 공시 이후 [t, t+1] 시장조정 누적초과수익률을 표준화한 값(SCAR)
 - 질문: 시장 반응 라벨로 학습한 모델이 기존 텍스트 감성 분류보다 새 공시의 호재·악재를 더 잘 가려내는가
 
-이 저장소에는 코드만 있습니다. 데이터는 GitHub 릴리스 [k-dira-v2](https://github.com/froggy-hyun/K-DIRA/releases/tag/k-dira-v2)로 배포하며(CC BY 4.0, 설명서: [docs/DATASET_CARD.md](docs/DATASET_CARD.md)), 아래 스크립트로 처음부터 다시 만들 수도 있습니다.
+이 저장소에는 코드만 있습니다. 데이터는 GitHub 릴리스 [k-dira-v3](https://github.com/froggy-hyun/K-DIRA/releases/tag/k-dira-v3)로 배포하며(이전 판 [k-dira-v2](https://github.com/froggy-hyun/K-DIRA/releases/tag/k-dira-v2))(CC BY 4.0, 설명서: [docs/DATASET_CARD.md](docs/DATASET_CARD.md)), 아래 스크립트로 처음부터 다시 만들 수도 있습니다.
 
 연구 진행 순서와 단계별 목표는 [docs/ROADMAP.md](docs/ROADMAP.md)(1차, 완료)와 [docs/ROADMAP2.md](docs/ROADMAP2.md)(2차, 진행 중)에 있습니다. 결과를 논문 구성에 맞춰 모은 문서는 [docs/RESULTS.md](docs/RESULTS.md)입니다.
 
@@ -77,6 +77,18 @@ uv run --extra transformer python -m scripts.dira_main test
 
 # 8) 공개본 만들기 (data/release/k-dira-v2)
 uv run python -m scripts.export_release
+
+# 9) 2차 연구(docs/ROADMAP2.md): 라벨 견고성, 연도별 순차 평가, 실적 숫자, 순위 평가, 미세조정 설정
+uv run --extra transformer python -m scripts.label_robustness
+uv run --extra transformer python -m scripts.walk_forward
+uv run python -m scripts.earnings_features --span all
+uv run python -m scripts.scar_ranking
+uv run --extra transformer python -m scripts.bert_settings train --input head --lr 1e-5 --seed 1
+uv run python -m scripts.bert_settings report --chosen head-lr1e-05-seed1,head-lr1e-05-seed2,head-lr1e-05-seed3
+
+# 10) v3 공개본과 논문 그림 (data/release/k-dira-v3, docs/figures)
+uv run python -m scripts.export_release_v3
+uv run python -m scripts.figures
 ```
 
 `--resume`은 앞선 수집 리포트에서 끝난 구간을 건너뜁니다. 한도에 걸려 멈추면 다음 날 같은 명령으로 이어받습니다. 원문 수집도 같은 명령을 다시 실행하면 받지 않은 공시만 받습니다. 원문은 공시 1건에 요청 1번이라 약 11만 건에 인증키 3개로 이틀이 걸립니다.
