@@ -65,17 +65,7 @@ def main() -> None:
         by_year[int(row["effective_trade_date"][:4])].append(row)
     log(f"train rows {len(rows)}")
 
-    silver = load_jsonl_payloads(args.silver)
-    silver_body = {
-        str(row["rcept_no"]): str(row["full_content"])
-        for row in load_jsonl_payloads(args.silver_full)
-    }
-    silver_rows = []
-    for row in silver:
-        match = _RCEPT_NO.search(str(row.get("source_url") or row.get("canonical_url")))
-        body = silver_body.get(match.group(1) if match else "", "")
-        silver_rows.append({"heading": f"{row['title']} {row['snippet']}", "body": body})
-    silver_model = LinearModel("full").fit(silver_rows, [str(row["sentiment"]) for row in silver])
+    silver, silver_model = build_silver_model(args.silver, args.silver_full)
 
     predictions: dict[str, dict[str, np.ndarray]] = {}
     years_report: dict[str, Any] = {}
@@ -158,6 +148,24 @@ def main() -> None:
                     + "\n"
                 )
     log("done")
+
+
+def build_silver_model(
+    silver_path: Path, silver_full_path: Path
+) -> tuple[list[dict[str, Any]], LinearModel]:
+    """감성 silver 라벨(원문 포함)로 S-silver 모델을 학습한다."""
+    silver = load_jsonl_payloads(silver_path)
+    silver_body = {
+        str(row["rcept_no"]): str(row["full_content"])
+        for row in load_jsonl_payloads(silver_full_path)
+    }
+    silver_rows = []
+    for row in silver:
+        match = _RCEPT_NO.search(str(row.get("source_url") or row.get("canonical_url")))
+        body = silver_body.get(match.group(1) if match else "", "")
+        silver_rows.append({"heading": f"{row['title']} {row['snippet']}", "body": body})
+    model = LinearModel("full").fit(silver_rows, [str(row["sentiment"]) for row in silver])
+    return silver, model
 
 
 def pooled(
