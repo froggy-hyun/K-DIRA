@@ -11,7 +11,7 @@
 
 ## 2. 데이터
 
-- 데이터셋 K-DIRA v2: 2015-01 ~ 2026-12 국내 상장사 공시 112,610건(실험 대상 Train 101,011 / Validation 3,780 / Test 7,819). 공개: GitHub 릴리스 `k-dira-v2`, CC BY 4.0. 설명은 [DATASET_CARD.md](DATASET_CARD.md).
+- 데이터셋 K-DIRA v3: 2015-01 ~ 2026-12 국내 상장사 공시 112,610건(실험 대상 Train 101,011 / Validation 3,780 / Test 7,819). 공개: GitHub 릴리스 `k-dira-v3`(v2 + 라벨 정의별 반응 값, 실적 숫자, 2차 결과), CC BY 4.0. 설명은 [DATASET_CARD.md](DATASET_CARD.md).
 - 라벨: SCAR[t,t+1] = CAR / (σ_pre·√2), 동일가중 같은 시장 조정, σ_pre는 t-61 ~ t-2. |SCAR| ≥ 1이면 방향, 아니면 NEUTRAL.
 - 분할: 시간 순서(Train ~ 2025-12-24 / Validation 2026-01-02 ~ 03-24 / Test 2026-04-01 ~ 12-03), 경계마다 7일 Embargo.
 
@@ -50,6 +50,8 @@
 | H2 R-full − R-title | +0.036 | +0.032 ~ +0.040 | 8개 연도 모두 지지 |
 | H4 R-same-n − S-silver | +0.070 | +0.061 ~ +0.080 | 비교 가능한 3개 연도 모두 지지 |
 
+![연도별 macro-F1](figures/walk_forward_macro_f1.png)
+
 - H2는 1차 Test에서는 차이가 없었지만 8개 연도에서는 일관되게 지지됩니다. 1차 Test 결과는 그 기간에 한정된 것으로 봅니다.
 - 학습 기간(직전 1년 / 3년 / 전체)에 따른 macro-F1 차이는 없습니다(±0.004 안).
 
@@ -73,6 +75,8 @@ P(POSITIVE) − P(NEGATIVE) 점수와 SCAR의 Spearman, 8개 연도 평균입니
 | S-finbert | 0.084 | 0.32 |
 
 - 원문 − 제목(회귀): +0.055 (+0.046 ~ +0.063). 반응 점수 − 감성 점수: +0.076 (+0.067 ~ +0.085).
+![공시 유형별 원문의 이득](figures/ranking_by_type.png)
+
 - 원문의 이득은 유형에 따라 다릅니다(R-title → R-full 분류 점수의 Spearman): 유상증자 0.03 → 0.37, 실적 0.02 → 0.20, 공급계약 0.07 → 0.08, 배당 0.02 → 0.02.
 
 ### 4.5 실적 공시의 숫자 특징 (2차 3단계)
