@@ -31,7 +31,7 @@
 | 3 | 실적 공시 수치 특징(Q3) | 완료 | 2026-12-08 |
 | 4 | SCAR 회귀·순위 평가(Q4) | 완료 | 2026-12-08 |
 | 5 | 사전학습 모델 설정 개선(Q5) | 완료 | 2026-12-09 |
-| 6 | 전향적 검증(2026-12-04 이후 공시) | 선택(논문 뒤) | |
+| 6 | 전향적 검증(2026-12-04 이후 공시) | 모델 고정 완료, 평가는 논문 뒤 | 고정 2026-12-09 |
 | 7 | 데이터셋 v3 공개와 논문 결과 정리 | 대기 | |
 
 ## 단계별 계획
@@ -306,6 +306,32 @@
 완료 기준: 고정 기록, 새 기간 결과와 구간.
 
 결과 기록:
+
+- 모델 고정: 2026-12-09 05:15(KST), 커밋 `3704d1c`, `scripts/freeze_models.py`(약 30분), 기록 `reports/roadmap2/step6/freeze.json`.
+  - 학습 자료: 라벨 있는 전체 112,610건(2015-01-02 ~ 2026-12-03), NEGATIVE 16,262 / NEUTRAL 77,241 / POSITIVE 19,107
+  - 미세조정 모델은 5단계에서 고른 앞 512·학습률 1e-5 시드 3개(2023-01 이후 Train으로 학습)를 그대로 씁니다.
+  - 파일 해시(sha256, 폴더는 파일 경로와 내용을 차례로 넣어 계산)
+
+| 모델 | 파일 | sha256 |
+|---|---|---|
+| R-type | `models/roadmap2-frozen/R-type.pkl` | `df4f57e729ffd6ab231910797450d153c88f0dbe968b3b477c240cd50c035c41` |
+| R-title | `models/roadmap2-frozen/R-title.pkl` | `af828284b46242e21689dbc4f995b23fc4a90933de3b026d88e4920600fb1d63` |
+| R-full | `models/roadmap2-frozen/R-full.pkl` | `0b3aa503aaeffbb211de51b649fe6ac05d81171fee69b35991c9da6f4dfdcbd3` |
+| R-full+num | `models/roadmap2-frozen/R-full+num.pkl` | `13cf188ed8b79717d026321d8b6fd5a9ff30dc6ecf989689e32fbbe89205c6aa` |
+| S-silver | `models/roadmap2-frozen/S-silver.pkl` | `ea0b23e31afc678ca301d37e54348eb68e1cfe849fb3adcbbe40fcde7990d9a5` |
+| R-same-n | `models/roadmap2-frozen/R-same-n.pkl` | `d68047fedaf1152de04fda631ec83a6a43832230d0980a723be2dc781ae7daec` |
+| S-finbert | `models/kr-finbert-sc-raw-reference` | `c2335d1c7383133c94c5acf46159ead765112194bf10141b6de5ea6ac5841e2f` |
+| R-bert*-1 | `models/roadmap2-bert/head-lr1e-05-seed1` | `3527cdc6e1f3214a968a70a5159b6396b1a6c6e3ab1a72aef5e17774bfcada02` |
+| R-bert*-2 | `models/roadmap2-bert/head-lr1e-05-seed2` | `a0db21f04e79503e19d4ab98af97e21e4813604a431e855ceb32b5917019d1f2` |
+| R-bert*-3 | `models/roadmap2-bert/head-lr1e-05-seed3` | `683181f606b318dd2cb013f3fa6af2ad320e8498e17d62b092b4956a201ea257` |
+
+| 데이터 파일 | sha256 |
+|---|---|
+| `document_entities.parquet` | `388ce0b85b85a832f781e45ef03f96caa19d5d267caba1040315841e38f80388` |
+| `documents.parquet` | `1136106115ac4f7a95002ade9121e4a7895e8fa5442d27f08ef3638c03cb1e16` |
+| `market_impacts.parquet` | `7f6f36ff95b7ed17419d7310f49143b1dfd44e4d31560e1ba37fbcbb8cbff246` |
+| `prices_daily.parquet` | `ff25ab805e5d47e0499d810a17996f9a7b11ce64cf7f91b96e4ad0b42e33f061` |
+| `splits.parquet` | `3eacb3655919fd50f58b7e43fbba4899b1549c5a1882df53e06e5555bd438780` |
 
 ### 7단계. 데이터셋 v3 공개와 논문 결과 정리
 
