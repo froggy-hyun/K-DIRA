@@ -26,7 +26,6 @@ K-DIRA(Korean Disclosure–Investor Reaction Alignment)는 한국 상장사 공�
 | `benchmark/label_variants.parquet` | 반응 구간별 CAR·SCAR(t, t+1, t+2, t+5) | 112,610 |
 | `benchmark/earnings_features.parquet` | 실적 공시 표의 매출액·영업이익·순이익과 증감률 | 28,380 |
 | `benchmark/results/roadmap2/` | 2차 연구 결과: 연도별 순차 평가 예측과 단계별 보고서 | |
-| `labels/` | 비교용 감성 라벨(silver 2,700건, gold 600건씩 2개)과 그 공시 원문 | |
 | `SHA256SUMS` | 모든 파일의 SHA-256 | |
 
 ## 실험 표본 (`benchmark/dira_events.parquet`)
@@ -134,12 +133,11 @@ K-DIRA(Korean Disclosure–Investor Reaction Alignment)는 한국 상장사 공�
 | 원문 − 제목(둘 다 반응) | +0.036 | +0.032 ~ +0.040 |
 | 반응 라벨 2,700건 − 감성 silver 2,700건 | +0.070 | +0.061 ~ +0.080 |
 
-## 감성 라벨 (`labels/`)
+## 감성 라벨 (삭제됨, 2026-12-09)
 
-- 이전 프로젝트(K-FNSPID v4)에서 만든 공시 감성 라벨입니다. 문서 ID 체계가 달라 접수번호(`source_url`의 rcpNo)로 연결합니다.
-- silver: 2,700건(라벨별 900건), 2020-06 ~ 2024-06 공시. 규칙 기반 라벨(STRICT_RULE_SILVER_V1)이고 검토를 거치지 않았습니다.
-- gold_confirmatory, gold_auxiliary: 각 600건, 2026-04 ~ 07 공시. 사람이 아니라 AI가 판정했습니다. Qwen3-4B가 초안을 만들고 Codex AI 검토자 2명이 독립으로 판정했으며, 판정이 다르면 AI 판정자가 정했습니다.
-- `sentiment_full_content.jsonl`: 위 공시들의 원문(3,900건 중 3,867건)
+- 이전에 넣었던 비교용 감성 라벨(silver, gold)은 공시 제목만 보고 만든 라벨이라 삭제했습니다.
+- 본문까지 읽고 만든 감성 라벨로 바꿔 다음 버전(v4)에 넣을 예정입니다.
+- 결과 표의 감성 silver 행은 삭제한 라벨로 계산한 값이며, v4에서 다시 계산합니다.
 
 ## 내려받기
 
@@ -167,7 +165,7 @@ shasum -a 256 -c SHA256SUMS
 
 - 접수 시각이 없어 장중·장후 공시를 구분하지 못합니다. 같은 날 접수 공시는 모두 그날을 t로 둡니다.
 - 시세 자료가 2014-07부터라 그보다 먼저 상장폐지된 종목은 없습니다.
-- 원문은 실험 표본과 감성 라벨 공시에만 있습니다. 나머지 공시는 제목·서식명만 있습니다.
+- 원문은 실험 표본 공시에만 있습니다. 나머지 공시는 제목·서식명만 있습니다.
 - Test 기간은 8개월입니다. 공시 유형별 반응 방향은 해마다 조금씩 바뀝니다(인접 연도 순위 상관 0.49 ~ 0.77). 다만 2018 ~ 2025년 순차 평가에서 학습 기간(1년 / 3년 / 전체)에 따른 macro-F1 차이는 없었습니다.
 
 ## 인용
