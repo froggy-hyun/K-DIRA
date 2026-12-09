@@ -223,15 +223,23 @@ def submit(args: argparse.Namespace) -> None:
 
 
 def collect(args: argparse.Namespace) -> None:
+    """배치가 끝날 때까지 기다렸다가 결과를 받는다. 네트워크 오류는 기다렸다가 다시 시도한다."""
+    import anthropic
+
     api = client()
     batches = load_jsonl_payloads(args.out_dir / "batches.jsonl")
-    collected = {row.get("batch_id") for row in labeled(args.out_dir).values()}
+    collected = {row.get("batch_id") for row in labeled_all(args.out_dir)}
     for record in batches:
         batch_id = record["batch_id"]
         if batch_id in collected:
             continue
         while True:
-            batch = api.messages.batches.retrieve(batch_id)
+            try:
+                batch = api.messages.batches.retrieve(batch_id)
+            except (anthropic.APIConnectionError, anthropic.InternalServerError) as error:
+                print(f"연결 오류, {args.poll}초 뒤 다시 시도: {type(error).__name__}", flush=True)
+                time.sleep(args.poll)
+                continue
             if batch.processing_status == "ended":
                 break
             counts = batch.request_counts
@@ -239,29 +247,36 @@ def collect(args: argparse.Namespace) -> None:
                 f"{batch_id} 진행 중: 처리 {counts.processing}, 성공 {counts.succeeded}", flush=True
             )
             time.sleep(args.poll)
-        stats: Counter[str] = Counter()
-        for result in api.messages.batches.results(batch_id):
-            row: dict[str, Any] = {
-                "custom_id": result.custom_id,
-                "mode": "batch",
-                "batch_id": batch_id,
-            }
-            if result.result.type == "succeeded":
-                message = result.result.message
-                sentiment, evidence, stop = parse_message(message)
-                row |= {
-                    "sentiment": sentiment,
-                    "evidence": evidence,
-                    "stop_reason": stop,
-                    "model": message.model,
-                    "usage": usage_dict(message.usage),
-                }
-            else:
-                row |= {"sentiment": None, "stop_reason": result.result.type, "usage": {}}
-            stats[row["stop_reason"]] += 1
+        while True:
+            # 결과를 모두 받은 뒤에만 파일에 쓴다. 중간에 끊기면 처음부터 다시 받는다.
+            try:
+                rows = [
+                    result_row(result, batch_id)
+                    for result in api.messages.batches.results(batch_id)
+                ]
+                break
+            except (anthropic.APIConnectionError, anthropic.InternalServerError) as error:
+                print(f"결과 받기 실패, {args.poll}초 뒤 다시: {type(error).__name__}", flush=True)
+                time.sleep(args.poll)
+        for row in rows:
             append_label(args.out_dir, row)
-        print(batch_id, dict(stats))
+        print(batch_id, dict(Counter(row["stop_reason"] for row in rows)))
     cost(args)
+
+
+def result_row(result: Any, batch_id: str) -> dict[str, Any]:
+    row: dict[str, Any] = {"custom_id": result.custom_id, "mode": "batch", "batch_id": batch_id}
+    if result.result.type == "succeeded":
+        message = result.result.message
+        sentiment, evidence, stop = parse_message(message)
+        return row | {
+            "sentiment": sentiment,
+            "evidence": evidence,
+            "stop_reason": stop,
+            "model": message.model,
+            "usage": usage_dict(message.usage),
+        }
+    return row | {"sentiment": None, "stop_reason": result.result.type, "usage": {}}
 
 
 def cost(args: argparse.Namespace) -> None:
