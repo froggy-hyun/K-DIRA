@@ -25,10 +25,12 @@
          grid-template-columns: minmax(0, 1fr) 320px; gap: 24px; }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 24px; }
   .meta { color: var(--muted); font-size: 13px; display: flex; justify-content: space-between; }
-  .stock { font-size: 13px; color: var(--muted); margin-top: 16px; }
-  .stock b { color: var(--ink); font-weight: 600; }
+  .type { font-size: 13px; color: var(--muted); margin-top: 16px; }
+  .type b { color: var(--ink); font-weight: 600; }
+  .body { margin-top: 14px; max-height: 52vh; overflow: auto; white-space: pre-wrap; word-break: break-all;
+          font-size: 13px; line-height: 1.55; background: var(--bg); border: 1px solid var(--line);
+          border-radius: 8px; padding: 12px 14px; font-family: ui-monospace, Menlo, "Apple SD Gothic Neo", monospace; }
   .title { font-size: 22px; line-height: 1.45; margin: 6px 0 4px; font-weight: 600; word-break: keep-all; }
-  .form { color: var(--muted); font-size: 14px; }
   .choices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 28px; }
   .choices button { font: inherit; padding: 14px 8px; border-radius: 8px; border: 1.5px solid var(--line);
                     background: var(--card); cursor: pointer; font-weight: 600; color: var(--ink); }
@@ -87,27 +89,27 @@
   <section>
     <div class="card">
       <div class="meta"><span id="pos"></span><span>양식 __FORM_ID__</span></div>
-      <div class="stock">대상 종목 <b id="stock"></b></div>
+      <div class="type">공시 유형 <b id="type"></b></div>
       <div class="title" id="title"></div>
-      <div class="form" id="form"></div>
+      <div class="body" id="body"></div>
       <div class="choices">
         <button data-v="POSITIVE">긍정<small>1</small></button>
         <button data-v="NEUTRAL">중립<small>2</small></button>
         <button data-v="NEGATIVE">부정<small>3</small></button>
       </div>
-      <div class="exclude"><button data-v="EXCLUDE">제목만으로는 판단할 수 없음 (0)</button></div>
+      <div class="exclude"><button data-v="EXCLUDE">판단할 수 없음 (0)</button></div>
       <textarea id="note" placeholder="메모 (선택). 애매했던 이유 등"></textarea>
       <div class="nav">
         <button id="prev">← 이전</button>
         <button id="next">다음 →</button>
       </div>
-      <div class="done" id="done">200건을 모두 판정했습니다. 오른쪽 위 "내려받기"로 파일을 저장해 주세요.</div>
+      <div class="done" id="done">모두 판정했습니다. 오른쪽 위 "내려받기"로 파일을 저장해 주세요.</div>
     </div>
     <div class="grid" id="grid"></div>
   </section>
   <aside class="card">
     <h2>판정 기준</h2>
-    <p>이 공시가 대상 기업의 경제 상태에 대해 말하는 방향을 고릅니다. 주가가 오를지 예측하는 것이 아닙니다. 제목과 서식명만 보고 판단합니다(외부 검색·시세 확인 금지).</p>
+    <p>이 공시가 대상 기업의 경제 상태에 대해 말하는 방향을 고릅니다. 주가가 오를지 예측하는 것이 아닙니다. 제목과 본문을 읽고 판단합니다(외부 검색·시세 확인 금지).</p>
     <p><span class="tag p">긍정</span> 실적·현금흐름·사업 기회·재무 건전성·법적 지위·주주환원이 좋아졌거나 좋아질 것이 확정됨</p>
     <ul><li>실적 증가·흑자전환, 공급계약 체결, 현금배당·자기주식 취득·소각 결정, 승소</li></ul>
     <p><span class="tag n">부정</span> 위 항목이 나빠졌거나 나빠질 것이 확정됨</p>
@@ -116,16 +118,17 @@
     <ul>
       <li>절차·일정·현황 보고(주주총회, 지분 보고, 임원 변경 등)</li>
       <li>검토·계획 단계, 좋고 나쁨이 섞여 우세를 모름</li>
-      <li>인수·합병·증자·사채 발행은 그 자체로 긍정·부정이 아님</li>
+      <li>인수·합병·증자·사채 발행·채무보증은 그 자체로 긍정·부정이 아님. 본문에 유리하거나 불리한 조건·결과가 있을 때만 그 방향</li>
+      <li>실적은 본문의 숫자로 판단. 핵심 지표가 반대로 움직이고 우세가 분명하지 않으면 중립</li>
     </ul>
-    <p><span class="tag" style="color:var(--exc)">판단 불가</span> 제목만으로 무슨 공시인지 알 수 없을 때만 씁니다.</p>
+    <p><span class="tag" style="color:var(--exc)">판단 불가</span> 본문이 비었거나 내용을 알아볼 수 없을 때만 씁니다.</p>
     <p>단축키 <span class="k">1</span> <span class="k">2</span> <span class="k">3</span> <span class="k">0</span> 판정, <span class="k">←</span> <span class="k">→</span> 이동. 판정은 이 브라우저에 자동 저장됩니다. 끝나면 "내려받기"를 눌러 주세요.</p>
   </aside>
 </main>
 <script>
 const ITEMS = __ITEMS__;
 const FORM_ID = "__FORM_ID__";
-const STORE = "kdira-human-check-" + FORM_ID;
+const STORE = "kdira-human-check-body-" + FORM_ID;
 let canStore = true;
 let state = {};
 try { state = JSON.parse(localStorage.getItem(STORE) || "{}"); } catch (e) { canStore = false; }
@@ -146,9 +149,10 @@ function render() {
   const it = ITEMS[cur];
   const s = state[it.id] || {};
   $("pos").textContent = `${cur + 1} / ${ITEMS.length}  ·  ${it.id}`;
-  $("stock").textContent = it.stock;
+  $("type").textContent = it.type;
   $("title").textContent = it.title;
-  $("form").textContent = it.form && !it.title.endsWith(it.form) ? "서식: " + it.form : "";
+  $("body").textContent = it.body || "(본문 없음)";
+  $("body").scrollTop = 0;
   document.querySelectorAll("[data-v]").forEach((b) => b.classList.toggle("on", s.label === b.dataset.v));
   $("note").value = s.note || "";
   $("prev").disabled = cur === 0;
