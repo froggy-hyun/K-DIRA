@@ -1,4 +1,5 @@
-"""3차 로드맵 1단계: 규모·업종이 같은 종목으로 조정한 반응 라벨에서도 H1·H4가 유지되는가.
+"""3차 로드맵 1단계: 규모·업종이 같은 종목으로 조정한 반응 라벨에서도 H1이 유지되는가.
+H4는 본문 기준 감성 라벨로 scripts/sentiment_llm_eval.py에서 다시 계산한다.
 
 1차 PricePanel과 같은 수익률(수정종가, |수익률| > 35%는 제외)에서 빼는 기준만 바꾼다.
 - market: 같은 시장 동일가중(1차 기준, 재현 확인용)
@@ -12,7 +13,6 @@ from __future__ import annotations
 import argparse
 import csv
 import json
-import random
 from collections import Counter
 from datetime import datetime
 from pathlib import Path
@@ -24,16 +24,11 @@ import pyarrow as pa
 import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
-from kdira.jsonl import load_jsonl_payloads
 from kdira.krx import KRX_MARKET_ENDPOINTS, read_krx_daily
 from scripts.dira_feasibility import evaluate
 from scripts.dira_main import (
-    _RCEPT_NO,
     DEFAULT_DATASET,
     DEFAULT_FINBERT,
-    DEFAULT_SILVER,
-    DEFAULT_SILVER_FULL,
-    SAME_N_SEED,
     LinearModel,
     finbert_sentiment,
     in_window,
@@ -170,8 +165,6 @@ def main() -> None:
         "--selection", type=Path, default=PROJECT_ROOT / "reports/dira-main/validation.json"
     )
     parser.add_argument("--finbert-dir", type=Path, default=DEFAULT_FINBERT)
-    parser.add_argument("--silver", type=Path, default=DEFAULT_SILVER)
-    parser.add_argument("--silver-full", type=Path, default=DEFAULT_SILVER_FULL)
     parser.add_argument(
         "--output", type=Path, default=PROJECT_ROOT / "reports/roadmap3/step1/report.json"
     )
@@ -222,20 +215,8 @@ def main() -> None:
         "validation": [row for row in rows if row["split"] == "VALIDATION"],
         "test": [row for row in rows if row["split"] == "TEST"],
     }
-    silver = load_jsonl_payloads(args.silver)
-    silver_body = {
-        str(row["rcept_no"]): str(row["full_content"])
-        for row in load_jsonl_payloads(args.silver_full)
-    }
-    silver_rows = []
-    for row in silver:
-        match = _RCEPT_NO.search(str(row.get("source_url") or row.get("canonical_url")))
-        body = silver_body.get(match.group(1) if match else "", "")
-        silver_rows.append({"heading": f"{row['title']} {row['snippet']}", "body": body})
-    silver_model = LinearModel("full").fit(silver_rows, [str(row["sentiment"]) for row in silver])
     sentiment = {
         name: {
-            "S-silver": silver_model.predict(part),
             "S-finbert": finbert_sentiment(part, args.finbert_dir),
         }
         for name, part in evaluation.items()
@@ -256,8 +237,6 @@ def main() -> None:
         train = relabel(train_all, 1, 1.0, True)
         labels = [row["label"] for row in train]
         full = LinearModel("full+type+meta").fit(train, labels)
-        matched = random.Random(SAME_N_SEED).sample(train, len(silver))  # noqa: S311
-        same_n = LinearModel("full").fit(matched, [row["label"] for row in matched])
         entry: dict[str, Any] = {
             "train_count": len(train),
             "train_label_distribution": dict(Counter(labels)),
@@ -268,9 +247,7 @@ def main() -> None:
             base_labels = [part[i]["label"] for i in kept]
             probabilities = {
                 "R-full": full.predict(subset),
-                "R-same-n": same_n.predict(subset),
                 "S-finbert": sentiment[part_name]["S-finbert"][kept],
-                "S-silver": sentiment[part_name]["S-silver"][kept],
             }
             entry[part_name] = {
                 "n": len(subset),
@@ -292,15 +269,9 @@ def main() -> None:
                 "H1_R-full_vs_S-finbert": paired_bootstrap(
                     subset, probabilities["S-finbert"], probabilities["R-full"]
                 ),
-                "H4_R-same-n_vs_S-silver": paired_bootstrap(
-                    subset, probabilities["S-silver"], probabilities["R-same-n"]
-                ),
             }
         report["definitions"][name] = entry
-        log(
-            f"{name}: test H1 {entry['test']['H1_R-full_vs_S-finbert']['ci95']} "
-            f"H4 {entry['test']['H4_R-same-n_vs_S-silver']['ci95']}"
-        )
+        log(f"{name}: test H1 {entry['test']['H1_R-full_vs_S-finbert']['ci95']}")
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, ensure_ascii=False, indent=1) + "\n", "utf-8")
 

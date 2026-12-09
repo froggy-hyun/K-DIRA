@@ -5,7 +5,6 @@
 - benchmark/dira_events.parquet: 6단계 실험 표본(Train·Validation·Test)과 SCAR 라벨, 본문
 - benchmark/results/: 6단계 Validation 선택과 Test 결과, Test 예측
 - reference/: 종목 이력
-- labels/: 감성 silver·gold 라벨과 그 공시 원문
 - README.md(데이터셋 설명서), SHA256SUMS
 """
 
@@ -19,7 +18,6 @@ from pathlib import Path
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from kdira.jsonl import load_jsonl_payloads, write_jsonl
 from scripts.dira_main import load_rows
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -32,11 +30,6 @@ DATASET_FILES = (
     "manifest.json",
 )
 RESULT_FILES = ("validation.json", "test.json", "test-predictions.jsonl")
-LABEL_FILES = {
-    "disclosure_sentiment_silver.jsonl": "sentiment_silver.jsonl",
-    "disclosure_sentiment_gold_confirmatory.jsonl": "sentiment_gold_confirmatory.jsonl",
-    "disclosure_sentiment_gold_auxiliary_v2.jsonl": "sentiment_gold_auxiliary.jsonl",
-}
 EVENT_COLUMNS = (
     "rcept_no",
     "document_id",
@@ -63,12 +56,6 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="공개용 묶음을 만든다.")
     parser.add_argument("--dataset-dir", type=Path, default=PROJECT_ROOT / "data/k_dira/v2")
     parser.add_argument("--results-dir", type=Path, default=PROJECT_ROOT / "reports/dira-main")
-    parser.add_argument("--labels-dir", type=Path, default=PROJECT_ROOT / "data/labels")
-    parser.add_argument(
-        "--sentiment-full",
-        type=Path,
-        default=PROJECT_ROOT / "data/fulltext/v2/sentiment_full_content.jsonl",
-    )
     parser.add_argument(
         "--stock-history",
         type=Path,
@@ -80,7 +67,7 @@ def main() -> None:
 
     if args.output.exists():
         shutil.rmtree(args.output)
-    for folder in ("dataset", "benchmark/results", "reference", "labels"):
+    for folder in ("dataset", "benchmark/results", "reference"):
         (args.output / folder).mkdir(parents=True)
 
     for name in DATASET_FILES:
@@ -91,12 +78,6 @@ def main() -> None:
         text = text.replace(f"{PROJECT_ROOT}/", "")
         (args.output / "benchmark/results" / name).write_text(text, encoding="utf-8")
     shutil.copy2(args.stock_history, args.output / "reference" / args.stock_history.name)
-    for source, target in LABEL_FILES.items():
-        shutil.copy2(args.labels_dir / source, args.output / "labels" / target)
-    write_jsonl(
-        args.output / "labels/sentiment_full_content.jsonl",
-        load_jsonl_payloads(args.sentiment_full),
-    )
 
     rows = load_rows(args.dataset_dir, drop_test=False)
     rows.sort(key=lambda row: (row["effective_trade_date"], row["rcept_no"], row["stock_code"]))

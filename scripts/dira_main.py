@@ -25,7 +25,6 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics import f1_score
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
-from kdira.jsonl import load_jsonl_payloads
 from scripts.dira_feasibility import (
     LABELS,
     PricePanel,
@@ -41,9 +40,6 @@ DEFAULT_DATASET = PROJECT_ROOT / "data/k_dira/v2"
 DEFAULT_OUTPUT = PROJECT_ROOT / "reports/dira-main"
 DEFAULT_FINBERT = PROJECT_ROOT / "models/kr-finbert-sc-raw-reference"
 DEFAULT_BERT_OUTPUT = PROJECT_ROOT / "models/dira-r-bert"
-DEFAULT_SILVER = PROJECT_ROOT / "data/labels/disclosure_sentiment_silver.jsonl"
-DEFAULT_GOLD = PROJECT_ROOT / "data/labels/disclosure_sentiment_gold_confirmatory.jsonl"
-DEFAULT_SILVER_FULL = PROJECT_ROOT / "data/fulltext/v2/sentiment_full_content.jsonl"
 
 WINDOWS = {"2015-01": "2015-01-01", "2020-06": "2020-06-01", "2023-01": "2023-01-01"}
 TFIDF_BODY_CHARS = 4_000
@@ -62,8 +58,9 @@ HYPOTHESES = {
     "H1_reaction_full_vs_finbert": ("S-finbert", "R-full"),
     "H2_full_vs_title": ("R-title", "R-full"),
     "H3_bert_vs_tfidf": ("R-full", "R-bert"),
-    "H4_reaction_vs_sentiment_same_n": ("S-silver", "R-same-n"),
 }
+# H4(반응 라벨 대 감성 라벨, 같은 n)는 본문 기준 감성 라벨로
+# scripts/sentiment_llm_eval.py에서 검정한다.
 # 유형 이름에 이 낱말이 들어가면 해당 묶음으로 따로 집계한다.
 TYPE_GROUPS = {
     "실적": ("실적", "손익구조"),
@@ -86,9 +83,6 @@ def main() -> None:
         type=Path,
         help="test 단계에서 validation.json의 체크포인트 대신 쓸 경로(다른 환경 재현용).",
     )
-    parser.add_argument("--silver", type=Path, default=DEFAULT_SILVER)
-    parser.add_argument("--silver-full", type=Path, default=DEFAULT_SILVER_FULL)
-    parser.add_argument("--gold", type=Path, default=DEFAULT_GOLD)
     parser.add_argument(
         "--skip-bert", action="store_true", help="validation 단계에서 미세조정을 건너뛴다."
     )
@@ -414,25 +408,6 @@ def run_test(args: argparse.Namespace) -> None:
     probabilities["S-finbert"] = finbert_sentiment(test, args.finbert_dir)
     log("S-finbert done")
 
-    silver = load_jsonl_payloads(args.silver)
-    silver_body = {
-        str(row["rcept_no"]): str(row["full_content"])
-        for row in load_jsonl_payloads(args.silver_full)
-    }
-    silver_rows = []
-    for row in silver:
-        match = _RCEPT_NO.search(str(row.get("source_url") or row.get("canonical_url")))
-        rcept_no = match.group(1) if match else ""
-        silver_rows.append(
-            {"heading": f"{row['title']} {row['snippet']}", "body": silver_body.get(rcept_no, "")}
-        )
-    silver_model = LinearModel("full").fit(silver_rows, [str(row["sentiment"]) for row in silver])
-    probabilities["S-silver"] = silver_model.predict(test)
-    matched = random.Random(SAME_N_SEED).sample(train, len(silver))  # noqa: S311
-    same_n = LinearModel("full").fit(matched, [row["label"] for row in matched])
-    probabilities["R-same-n"] = same_n.predict(test)
-    log("S-silver, R-same-n done")
-
     results = {
         name: {"test": evaluate(test, values)}
         | (
@@ -459,19 +434,15 @@ def run_test(args: argparse.Namespace) -> None:
             "train": len(train),
             "validation": len(validation),
             "test": len(test),
-            "silver": len(silver),
-            "silver_with_body": sum(bool(row["body"]) for row in silver_rows),
             "test_with_body": sum(bool(row["body"]) for row in test),
         },
         "label_distribution": {
             "train": dict(Counter(labels)),
             "test": dict(Counter(row["label"] for row in test)),
-            "silver": dict(Counter(str(row["sentiment"]) for row in silver)),
         },
         "results": results,
         "hypotheses": hypotheses,
         "by_report_type": by_report_type(test, probabilities),
-        "sentiment_gold_overlap": gold_overlap(test, args.gold),
     }
     _write(args.output_dir / "test.json", report)
     with (args.output_dir / "test-predictions.jsonl").open("w", encoding="utf-8") as file:
@@ -561,34 +532,6 @@ def by_report_type(
             },
         }
     return output
-
-
-def gold_overlap(rows: list[dict[str, Any]], gold_path: Path) -> dict[str, Any]:
-    """감성 gold와 겹치는 Test 공시에서 감성 판정과 반응 라벨의 일치 정도."""
-    gold = {}
-    for row in load_jsonl_payloads(gold_path):
-        match = _RCEPT_NO.search(str(row.get("source_url") or row.get("canonical_url") or ""))
-        if match:
-            gold[(match.group(1), str(row["stock_code"]))] = str(row["sentiment"])
-    pairs = [
-        (gold[(row["rcept_no"], row["stock_code"])], row["label"])
-        for row in rows
-        if (row["rcept_no"], row["stock_code"]) in gold
-    ]
-    if not pairs:
-        return {"n": 0}
-    sentiment, reaction = zip(*pairs, strict=True)
-    return {
-        "n": len(pairs),
-        "agreement": round(float(np.mean([a == b for a, b in pairs])), 4),
-        "macro_f1_sentiment_as_prediction": round(
-            float(f1_score(reaction, sentiment, labels=LABELS, average="macro", zero_division=0)),
-            4,
-        ),
-        "crosstab_sentiment_to_reaction": {
-            label: dict(Counter(b for a, b in pairs if a == label)) for label in LABELS
-        },
-    }
 
 
 def _relative(path: Path) -> str:

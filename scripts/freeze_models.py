@@ -10,7 +10,6 @@ import argparse
 import hashlib
 import json
 import pickle
-import random
 import subprocess
 from datetime import datetime
 from pathlib import Path
@@ -19,15 +18,11 @@ from typing import Any
 from scripts.dira_main import (
     DEFAULT_DATASET,
     DEFAULT_FINBERT,
-    DEFAULT_SILVER,
-    DEFAULT_SILVER_FULL,
-    SAME_N_SEED,
     LinearModel,
     _relative,
     load_rows,
 )
 from scripts.earnings_features import NumericModel, earnings_features
-from scripts.walk_forward import build_silver_model
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 LINEAR = {
@@ -52,8 +47,6 @@ def sha256(path: Path) -> str:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dataset-dir", type=Path, default=DEFAULT_DATASET)
-    parser.add_argument("--silver", type=Path, default=DEFAULT_SILVER)
-    parser.add_argument("--silver-full", type=Path, default=DEFAULT_SILVER_FULL)
     parser.add_argument("--finbert-dir", type=Path, default=DEFAULT_FINBERT)
     parser.add_argument(
         "--bert-checkpoints", default="", help="5단계에서 고른 체크포인트(쉼표로 구분)"
@@ -76,9 +69,6 @@ def main() -> None:
         model.fit(rows, labels)
         log(f"{name} fitted")
     models["R-full+num"] = NumericModel("full+type+meta").fit(rows, labels)
-    silver, models["S-silver"] = build_silver_model(args.silver, args.silver_full)
-    matched = random.Random(SAME_N_SEED).sample(rows, len(silver))  # noqa: S311
-    models["R-same-n"] = LinearModel("full").fit(matched, [row["label"] for row in matched])
     log("all linear models fitted")
 
     files: dict[str, Any] = {}

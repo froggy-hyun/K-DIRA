@@ -471,20 +471,6 @@ def main() -> None:
         help="있으면 상장폐지 종목과 상장 유지 종목의 라벨 분포를 따로 집계한다.",
     )
     parser.add_argument(
-        "--sentiment-silver",
-        type=Path,
-        default=PROJECT_ROOT / "data/labels/disclosure_sentiment_silver.jsonl",
-    )
-    parser.add_argument(
-        "--sentiment-gold",
-        type=Path,
-        action="append",
-        default=[
-            PROJECT_ROOT / "data/labels/disclosure_sentiment_gold_confirmatory.jsonl",
-            PROJECT_ROOT / "data/labels/disclosure_sentiment_gold_auxiliary_v2.jsonl",
-        ],
-    )
-    parser.add_argument(
         "--kr-finbert-dir", type=Path, default=PROJECT_ROOT / "models/kr-finbert-sc-raw-reference"
     )
     parser.add_argument("--skip-kr-finbert", action="store_true")
@@ -605,73 +591,15 @@ def main() -> None:
         }
     results["prior"] = {"test": evaluate(test, probabilities["prior"])}
 
-    # 같은 TF-IDF·학습량에서 감성 라벨과 시장 반응 라벨을 비교한다.
-    silver = [
-        json.loads(line)
-        for line in args.sentiment_silver.read_text(encoding="utf-8").splitlines()
-        if line
-    ]
-    document_text = {row["document_id"]: row["text"] for row in rows}
-    silver_texts = [document_text.get(row["document_id"], row["text"]) for row in silver]
-    silver_labels = [row["sentiment"] for row in silver]
-    sentiment_vectorizer = TfidfVectorizer(
-        analyzer="char_wb", ngram_range=(2, 5), min_df=2, sublinear_tf=True
-    )
-    sentiment_model = classifier().fit(
-        sentiment_vectorizer.fit_transform(silver_texts), silver_labels
-    )
-    probabilities["text_sentiment_silver"] = ordered_probabilities(
-        sentiment_model, sentiment_vectorizer.transform([row["text"] for row in test])
-    )
-    rng = random.Random(20260715)  # noqa: S311  # 재현용 고정 표본추출
-    matched = rng.sample(train, len(silver))
-    matched_vectorizer = TfidfVectorizer(
-        analyzer="char_wb", ngram_range=(2, 5), min_df=2, sublinear_tf=True
-    )
-    matched_model = classifier().fit(
-        matched_vectorizer.fit_transform([row["text"] for row in matched]),
-        [row["label"] for row in matched],
-    )
-    probabilities["text_reaction_matched_n"] = ordered_probabilities(
-        matched_model, matched_vectorizer.transform([row["text"] for row in test])
-    )
-    for kind in ("text_sentiment_silver", "text_reaction_matched_n"):
-        results[kind] = {"test": evaluate(test, probabilities[kind])}
-    report["matched_training_size"] = len(silver)
-    report["silver_label_distribution"] = dict(Counter(silver_labels))
-
+    # 감성 라벨 대 반응 라벨 비교(H4)는 scripts/sentiment_llm_eval.py에서 본문 기준 라벨로 한다.
     if not args.skip_kr_finbert:
         probabilities["kr_finbert_sc_raw"] = kr_finbert_probabilities(test, args.kr_finbert_dir)
         results["kr_finbert_sc_raw"] = {"test": evaluate(test, probabilities["kr_finbert_sc_raw"])}
-
-    gold: dict[tuple[str, str], str] = {}
-    for path in args.sentiment_gold:
-        for line in path.read_text(encoding="utf-8").splitlines():
-            if line:
-                row = json.loads(line)
-                gold[(row["document_id"], row["stock_code"])] = row["sentiment"]
-    gold_rows = [row for row in test if (row["document_id"], row["stock_code"]) in gold]
-    if gold_rows:
-        one_hot = np.array(
-            [
-                [float(gold[(row["document_id"], row["stock_code"])] == label) for label in LABELS]
-                for row in gold_rows
-            ]
-        )
-        test_position = {id(row): i for i, row in enumerate(test)}
-        gold_positions = [test_position[id(row)] for row in gold_rows]
-        results["sentiment_gold_on_overlap"] = {
-            "test": evaluate(gold_rows, one_hot),
-            "text_type_meta_on_same_rows": evaluate(
-                gold_rows, probabilities["text+type+meta"][gold_positions]
-            ),
-        }
 
     comparisons = {
         "text_vs_type": ("type", "text"),
         "type_meta_vs_type": ("type", "type+meta"),
         "text_type_meta_vs_type_meta": ("type+meta", "text+type+meta"),
-        "reaction_vs_sentiment_labels_same_n": ("text_sentiment_silver", "text_reaction_matched_n"),
     }
     if "kr_finbert_sc_raw" in probabilities:
         comparisons["text_type_meta_vs_kr_finbert"] = ("kr_finbert_sc_raw", "text+type+meta")

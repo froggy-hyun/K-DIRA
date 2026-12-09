@@ -1,4 +1,5 @@
-"""3차 로드맵 2단계: 교란 가능성이 큰 공시를 빼도 순차 평가 결론(H1·H2·H4)이 같은가.
+"""3차 로드맵 2단계: 교란 가능성이 큰 공시를 빼도 순차 평가 결론(H1·H2)이 같은가.
+H4는 본문 기준 감성 라벨로 scripts/sentiment_llm_eval.py에서 다시 계산한다.
 
 새 학습 없이 2차 2단계가 저장한 예측(학습 기간 3년)을 부분집합에서 다시 평가한다.
 - strict 제외: strict_confounded(같은 종목 ±3일 안에 다른 공시, 유형 무관)
@@ -21,7 +22,7 @@ import numpy as np
 from scripts.dira_feasibility import evaluate
 from scripts.dira_main import DEFAULT_DATASET, load_rows, paired_bootstrap
 from scripts.factor_labels import group_mean_adjusted, price_arrays
-from scripts.walk_forward import COMPARISONS, SILVER_OVERLAP_YEARS, YEARS
+from scripts.walk_forward import COMPARISONS, YEARS
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 SPAN = "3y"
@@ -61,14 +62,8 @@ def pooled(rows: list[dict[str, Any]], predictions: dict[str, np.ndarray]) -> di
         "comparisons": {
             name: paired_bootstrap(rows, predictions[first], predictions[second])
             for name, (first, second) in COMPARISONS.items()
-            if first != "S-silver"
         },
     }
-    silver = np.array([row["year"] not in SILVER_OVERLAP_YEARS for row in rows])
-    silver_rows = [row for row, keep in zip(rows, silver, strict=True) if keep]
-    entry["comparisons"]["H4_R-same-n_vs_S-silver"] = paired_bootstrap(
-        silver_rows, predictions["S-silver"][silver], predictions["R-same-n"][silver]
-    ) | {"n": len(silver_rows)}
     return entry
 
 
