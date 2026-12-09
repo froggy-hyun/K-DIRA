@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>K-DIRA 공시 감성 판정</title>
+<style>
+  :root {
+    --bg: #f7f7f5; --card: #ffffff; --ink: #1f2328; --muted: #646a73; --line: #e3e3df;
+    --pos: #1a7f4b; --neu: #5b6470; --neg: #c2362f; --exc: #8a6d1f; --accent: #2f5fd0;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 15px/1.6 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; }
+  header { position: sticky; top: 0; background: var(--card); border-bottom: 1px solid var(--line);
+           padding: 12px 24px; display: flex; gap: 16px; align-items: center; z-index: 1; }
+  header h1 { font-size: 16px; margin: 0; font-weight: 600; }
+  .bar { flex: 1; height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
+  .bar > div { height: 100%; background: var(--accent); width: 0; transition: width .2s; }
+  .count { color: var(--muted); font-variant-numeric: tabular-nums; min-width: 72px; text-align: right; }
+  header button { font: inherit; font-size: 13px; padding: 6px 10px; border: 1px solid var(--line);
+                  background: var(--card); border-radius: 6px; cursor: pointer; color: var(--ink); }
+  header button:hover { border-color: var(--muted); }
+  main { max-width: 1080px; margin: 24px auto; padding: 0 24px; display: grid;
+         grid-template-columns: minmax(0, 1fr) 320px; gap: 24px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 24px; }
+  .meta { color: var(--muted); font-size: 13px; display: flex; justify-content: space-between; }
+  .stock { font-size: 13px; color: var(--muted); margin-top: 16px; }
+  .stock b { color: var(--ink); font-weight: 600; }
+  .title { font-size: 22px; line-height: 1.45; margin: 6px 0 4px; font-weight: 600; word-break: keep-all; }
+  .form { color: var(--muted); font-size: 14px; }
+  .choices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 28px; }
+  .choices button { font: inherit; padding: 14px 8px; border-radius: 8px; border: 1.5px solid var(--line);
+                    background: var(--card); cursor: pointer; font-weight: 600; color: var(--ink); }
+  .choices button small { display: block; font-weight: 400; color: var(--muted); font-size: 12px; }
+  .choices button[data-v=POSITIVE].on { border-color: var(--pos); background: #e8f5ee; color: var(--pos); }
+  .choices button[data-v=NEUTRAL].on { border-color: var(--neu); background: #eef0f3; color: var(--neu); }
+  .choices button[data-v=NEGATIVE].on { border-color: var(--neg); background: #fbecea; color: var(--neg); }
+  .exclude { margin-top: 10px; }
+  .exclude button { font: inherit; font-size: 13px; padding: 8px 12px; border-radius: 8px; cursor: pointer;
+                    border: 1.5px dashed var(--line); background: transparent; color: var(--muted); width: 100%; }
+  .exclude button.on { border-color: var(--exc); color: var(--exc); background: #faf3df; border-style: solid; }
+  textarea { width: 100%; margin-top: 16px; font: inherit; font-size: 13px; padding: 8px 10px;
+             border: 1px solid var(--line); border-radius: 8px; resize: vertical; min-height: 44px; }
+  .nav { display: flex; justify-content: space-between; margin-top: 16px; }
+  .nav button { font: inherit; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line);
+                background: var(--card); cursor: pointer; color: var(--ink); }
+  .nav button:disabled { opacity: .4; cursor: default; }
+  aside h2 { font-size: 14px; margin: 0 0 8px; }
+  aside p, aside li { font-size: 13px; color: #3a3f45; }
+  aside ul { padding-left: 18px; margin: 4px 0 12px; }
+  aside .k { display: inline-block; min-width: 20px; padding: 0 5px; border: 1px solid var(--line);
+             border-radius: 4px; font-size: 12px; text-align: center; background: var(--bg); }
+  .tag { font-weight: 600; }
+  .tag.p { color: var(--pos); } .tag.n { color: var(--neg); } .tag.z { color: var(--neu); }
+  .grid { display: grid; grid-template-columns: repeat(20, 1fr); gap: 3px; margin-top: 16px; }
+  .grid span { height: 14px; border-radius: 2px; background: var(--line); cursor: pointer; }
+  .grid span.d { background: #b9c6e8; }
+  .grid span.c { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .done { text-align: center; padding: 12px; margin-top: 16px; border-radius: 8px; background: #e8f5ee;
+          color: var(--pos); display: none; font-size: 14px; }
+  .warn { display: none; max-width: 1032px; margin: 16px auto 0; padding: 10px 14px;
+          border-radius: 8px; background: #faf3df; color: var(--exc); font-size: 13px; }
+  header h1, header button { white-space: nowrap; }
+  @media (max-width: 600px) {
+    header { flex-wrap: wrap; padding: 10px 16px; gap: 8px 12px; }
+    .bar { order: 3; flex-basis: 100%; }
+    main { padding: 0 12px; margin-top: 12px; }
+    .card { padding: 18px; }
+    .title { font-size: 19px; }
+  }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>공시 감성 판정</h1>
+  <div class="bar"><div id="bar"></div></div>
+  <div class="count" id="count"></div>
+  <button id="next-empty" title="아직 판정하지 않은 첫 항목으로">빈 항목</button>
+  <button id="import">불러오기</button>
+  <button id="export">내려받기</button>
+  <input type="file" id="file" accept="application/json" hidden>
+</header>
+<div class="warn" id="warn">이 브라우저에서는 자동 저장이 되지 않습니다. 중간중간 "내려받기"로 저장해 두세요.</div>
+<main>
+  <section>
+    <div class="card">
+      <div class="meta"><span id="pos"></span><span>양식 __FORM_ID__</span></div>
+      <div class="stock">대상 종목 <b id="stock"></b></div>
+      <div class="title" id="title"></div>
+      <div class="form" id="form"></div>
+      <div class="choices">
+        <button data-v="POSITIVE">긍정<small>1</small></button>
+        <button data-v="NEUTRAL">중립<small>2</small></button>
+        <button data-v="NEGATIVE">부정<small>3</small></button>
+      </div>
+      <div class="exclude"><button data-v="EXCLUDE">제목만으로는 판단할 수 없음 (0)</button></div>
+      <textarea id="note" placeholder="메모 (선택). 애매했던 이유 등"></textarea>
+      <div class="nav">
+        <button id="prev">← 이전</button>
+        <button id="next">다음 →</button>
+      </div>
+      <div class="done" id="done">200건을 모두 판정했습니다. 오른쪽 위 "내려받기"로 파일을 저장해 주세요.</div>
+    </div>
+    <div class="grid" id="grid"></div>
+  </section>
+  <aside class="card">
+    <h2>판정 기준</h2>
+    <p>이 공시가 대상 기업의 경제 상태에 대해 말하는 방향을 고릅니다. 주가가 오를지 예측하는 것이 아닙니다. 제목과 서식명만 보고 판단합니다(외부 검색·시세 확인 금지).</p>
+    <p><span class="tag p">긍정</span> 실적·현금흐름·사업 기회·재무 건전성·법적 지위·주주환원이 좋아졌거나 좋아질 것이 확정됨</p>
+    <ul><li>실적 증가·흑자전환, 공급계약 체결, 현금배당·자기주식 취득·소각 결정, 승소</li></ul>
+    <p><span class="tag n">부정</span> 위 항목이 나빠졌거나 나빠질 것이 확정됨</p>
+    <ul><li>실적 감소·적자전환, 계약 해지, 회생·파산, 상장폐지 사유, 감사의견 거절, 횡령·배임, 피소, 배당 중단</li></ul>
+    <p><span class="tag z">중립</span> 방향이 정해지지 않음</p>
+    <ul>
+      <li>절차·일정·현황 보고(주주총회, 지분 보고, 임원 변경 등)</li>
+      <li>검토·계획 단계, 좋고 나쁨이 섞여 우세를 모름</li>
+      <li>인수·합병·증자·사채 발행은 그 자체로 긍정·부정이 아님</li>
+    </ul>
+    <p><span class="tag" style="color:var(--exc)">판단 불가</span> 제목만으로 무슨 공시인지 알 수 없을 때만 씁니다.</p>
+    <p>단축키 <span class="k">1</span> <span class="k">2</span> <span class="k">3</span> <span class="k">0</span> 판정, <span class="k">←</span> <span class="k">→</span> 이동. 판정은 이 브라우저에 자동 저장됩니다. 끝나면 "내려받기"를 눌러 주세요.</p>
+  </aside>
+</main>
+<script>
+const ITEMS = __ITEMS__;
+const FORM_ID = "__FORM_ID__";
+const STORE = "kdira-human-check-" + FORM_ID;
+let canStore = true;
+let state = {};
+try { state = JSON.parse(localStorage.getItem(STORE) || "{}"); } catch (e) { canStore = false; }
+let cur = 0;
+const $ = (id) => document.getElementById(id);
+
+function save() {
+  if (!canStore) return;
+  try { localStorage.setItem(STORE, JSON.stringify(state)); } catch (e) { canStore = false; warn(); }
+}
+function warn() {
+  $("warn").style.display = canStore ? "none" : "block";
+}
+function labeled() { return ITEMS.filter((it) => state[it.id] && state[it.id].label).length; }
+function firstEmpty() { const i = ITEMS.findIndex((it) => !(state[it.id] && state[it.id].label)); return i; }
+
+function render() {
+  const it = ITEMS[cur];
+  const s = state[it.id] || {};
+  $("pos").textContent = `${cur + 1} / ${ITEMS.length}  ·  ${it.id}`;
+  $("stock").textContent = it.stock;
+  $("title").textContent = it.title;
+  $("form").textContent = it.form && !it.title.endsWith(it.form) ? "서식: " + it.form : "";
+  document.querySelectorAll("[data-v]").forEach((b) => b.classList.toggle("on", s.label === b.dataset.v));
+  $("note").value = s.note || "";
+  $("prev").disabled = cur === 0;
+  $("next").disabled = cur === ITEMS.length - 1;
+  const n = labeled();
+  $("count").textContent = `${n} / ${ITEMS.length}`;
+  $("bar").style.width = (100 * n / ITEMS.length) + "%";
+  $("done").style.display = n === ITEMS.length ? "block" : "none";
+  [...$("grid").children].forEach((c, i) => {
+    const id = ITEMS[i].id;
+    c.classList.toggle("d", !!(state[id] && state[id].label));
+    c.classList.toggle("c", i === cur);
+  });
+}
+
+function choose(v) {
+  const id = ITEMS[cur].id;
+  state[id] = { ...(state[id] || {}), label: v, at: new Date().toISOString() };
+  save();
+  if (cur < ITEMS.length - 1) cur += 1;
+  render();
+}
+
+function go(i) { cur = Math.max(0, Math.min(ITEMS.length - 1, i)); render(); }
+
+ITEMS.forEach((it, i) => {
+  const c = document.createElement("span");
+  c.title = it.id;
+  c.onclick = () => go(i);
+  $("grid").appendChild(c);
+});
+document.querySelectorAll("[data-v]").forEach((b) => (b.onclick = () => choose(b.dataset.v)));
+$("prev").onclick = () => go(cur - 1);
+$("next").onclick = () => go(cur + 1);
+$("next-empty").onclick = () => { const i = firstEmpty(); if (i >= 0) go(i); };
+$("note").oninput = (e) => {
+  const id = ITEMS[cur].id;
+  state[id] = { ...(state[id] || {}), note: e.target.value };
+  save();
+};
+document.addEventListener("keydown", (e) => {
+  if (e.target.tagName === "TEXTAREA") return;
+  const map = { "1": "POSITIVE", "2": "NEUTRAL", "3": "NEGATIVE", "0": "EXCLUDE" };
+  if (map[e.key]) choose(map[e.key]);
+  else if (e.key === "ArrowLeft") go(cur - 1);
+  else if (e.key === "ArrowRight") go(cur + 1);
+});
+$("export").onclick = () => {
+  const out = {
+    form_id: FORM_ID,
+    exported_at: new Date().toISOString(),
+    labels: ITEMS.map((it) => ({ id: it.id, ...(state[it.id] || {}) })),
+  };
+  const blob = new Blob([JSON.stringify(out, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `human_labels_${FORM_ID}.json`;
+  a.click();
+};
+$("import").onclick = () => $("file").click();
+$("file").onchange = async (e) => {
+  const data = JSON.parse(await e.target.files[0].text());
+  if (data.form_id !== FORM_ID) { alert("다른 양식의 파일입니다."); return; }
+  data.labels.forEach((r) => { if (r.label || r.note) state[r.id] = r; });
+  save();
+  render();
+};
+warn();
+go(Math.max(0, firstEmpty()));
+</script>
+</body>
+</html>
