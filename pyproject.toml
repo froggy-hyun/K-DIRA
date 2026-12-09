@@ -18,6 +18,9 @@ transformer = [
     "torch>=2.6,<3.0",
     "transformers>=4.53,<6.0",
 ]
+llm = [
+    "anthropic>=2.18.0",
+]
 
 [dependency-groups]
 dev = [
