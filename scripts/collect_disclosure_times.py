@@ -6,7 +6,8 @@ OpenDART 목록 API는 접수일만 준다. DART 누리집의 날짜별 최근�
     uv run python -m scripts.collect_disclosure_times --start 2025-12-26 --end 2026-12-04
 
 - 하루치를 다 받은 뒤에만 파일을 쓴다. 이미 있는 날짜는 건너뛴다.
-- 요청 사이에 쉬고, 연결 오류는 다시 시도한다.
+- 한 번에 하나만 돌린다. 2026-12-24에 3개를 동시에 돌리자 DART가 이 IP의 연결을 끊었다.
+- 연결이 끊기면 길게 쉬고 몇 번만 다시 시도한 뒤 멈춘다. 차단된 상태에서 계속 두드리지 않는다.
 """
 
 from __future__ import annotations
@@ -31,7 +32,7 @@ PAGE_INFO = re.compile(r"\[(\d+)/(\d+)\] \[총 ([\d,]+)건\]")
 EMPTY = "검색된 자료가 없습니다"
 
 
-def fetch(day: date, page: int, retries: int = 6) -> str:
+def fetch(day: date, page: int, retries: int = 3) -> str:
     body = urllib.parse.urlencode(
         {
             "currentPage": page,
@@ -48,15 +49,19 @@ def fetch(day: date, page: int, retries: int = 6) -> str:
     request = urllib.request.Request(  # noqa: S310  # 고정된 https 주소
         URL, data=body, headers={"User-Agent": "Mozilla/5.0"}
     )
-    for attempt in range(retries):
+    for attempt in range(retries + 1):
         try:
             with urllib.request.urlopen(request, timeout=60) as response:  # noqa: S310
                 return str(response.read().decode("utf-8", errors="replace"))
         except (urllib.error.URLError, TimeoutError, ConnectionError) as error:
-            wait = min(300, 10 * 2**attempt)
+            if attempt == retries:
+                break
+            wait = 300 * (attempt + 1)
             print(f"  {day} {page}쪽 오류({error}); {wait}초 뒤 다시 시도", flush=True)
             time.sleep(wait)
-    raise RuntimeError(f"{day} {page}쪽을 받지 못했습니다")
+    raise SystemExit(
+        f"{day} {page}쪽을 받지 못해 멈춥니다. 차단됐을 수 있으니 나중에 다시 실행하세요."
+    )
 
 
 def parse(html: str) -> list[dict[str, str]]:
@@ -86,7 +91,7 @@ def main() -> None:
     parser.add_argument("--start", type=date.fromisoformat, required=True)
     parser.add_argument("--end", type=date.fromisoformat, required=True, help="이 날짜까지 포함")
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
-    parser.add_argument("--delay", type=float, default=1.0, help="요청 사이 쉬는 시간(초)")
+    parser.add_argument("--delay", type=float, default=2.0, help="요청 사이 쉬는 시간(초)")
     args = parser.parse_args()
 
     day = args.start
