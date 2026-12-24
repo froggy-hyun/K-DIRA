@@ -21,15 +21,31 @@
   header button { font: inherit; font-size: 13px; padding: 6px 10px; border: 1px solid var(--line);
                   background: var(--card); border-radius: 6px; cursor: pointer; color: var(--ink); }
   header button:hover { border-color: var(--muted); }
-  main { max-width: 1080px; margin: 24px auto; padding: 0 24px; display: grid;
-         grid-template-columns: minmax(0, 1fr) 320px; gap: 24px; }
+  main { max-width: 1320px; margin: 24px auto; padding: 0 24px; display: grid;
+         grid-template-columns: minmax(0, 1fr) 340px; gap: 24px; }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 24px; }
   .meta { color: var(--muted); font-size: 13px; display: flex; justify-content: space-between; }
   .type { font-size: 13px; color: var(--muted); margin-top: 16px; }
   .type b { color: var(--ink); font-weight: 600; }
-  .body { margin-top: 14px; max-height: 52vh; overflow: auto; white-space: pre-wrap; word-break: break-all;
-          font-size: 13px; line-height: 1.55; background: var(--bg); border: 1px solid var(--line);
-          border-radius: 8px; padding: 12px 14px; font-family: ui-monospace, Menlo, "Apple SD Gothic Neo", monospace; }
+  .body { margin-top: 14px; font-size: 14px;
+          line-height: 1.6; background: var(--card); border: 1px solid var(--line); border-radius: 8px;
+          padding: 14px 16px; }
+  .body p { margin: 0 0 8px; word-break: keep-all; overflow-wrap: anywhere; }
+  .body .tw { overflow-x: auto; margin: 0 0 10px; }
+  .body table { border-collapse: collapse; width: 100%; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+  .body td { border: 1px solid var(--line); padding: 5px 8px; vertical-align: top; word-break: keep-all;
+             overflow-wrap: anywhere; }
+  .body td.l { background: var(--bg); font-weight: 600; }
+  .body td.pad { background: var(--bg); border-top-color: transparent; }
+  .body table.kv td.l { width: 28%; }
+  .body td.nw { white-space: nowrap; }
+  .body table.wide { font-size: 12.5px; }
+  .body table.wide td { padding: 4px 6px; }
+  .actions { position: sticky; bottom: 0; background: var(--card); margin: 18px -24px 0; padding: 12px 24px 14px;
+             border-top: 1px solid var(--line); box-shadow: 0 -6px 12px -8px rgba(0, 0, 0, .18); }
+  .actions .choices { margin-top: 0; }
+  aside.card { position: sticky; top: 68px; align-self: start; max-height: calc(100vh - 84px); overflow: auto; }
+  .body .cut { color: var(--muted); font-size: 12.5px; margin-top: 12px; }
   .title { font-size: 22px; line-height: 1.45; margin: 6px 0 4px; font-weight: 600; word-break: keep-all; }
   .choices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 28px; }
   .choices button { font: inherit; padding: 14px 8px; border-radius: 8px; border: 1.5px solid var(--line);
@@ -63,7 +79,7 @@
   .grid span.c { outline: 2px solid var(--accent); outline-offset: 1px; }
   .done { text-align: center; padding: 12px; margin-top: 16px; border-radius: 8px; background: #e8f5ee;
           color: var(--pos); display: none; font-size: 14px; }
-  .warn { display: none; max-width: 1032px; margin: 16px auto 0; padding: 10px 14px;
+  .warn { display: none; max-width: 1272px; margin: 16px auto 0; padding: 10px 14px;
           border-radius: 8px; background: #faf3df; color: var(--exc); font-size: 13px; }
   header h1, header button { white-space: nowrap; }
   .cover { display: none; max-width: 780px; margin: 24px auto 56px; padding: 0 24px; }
@@ -96,13 +112,18 @@
     .bar { order: 3; flex-basis: 100%; }
     main { padding: 0 12px; margin-top: 12px; }
     .card { padding: 18px; }
+    .actions { margin: 14px -18px 0; padding: 10px 18px 12px; }
     .title { font-size: 19px; }
     .cover { padding: 0 12px; margin-top: 12px; }
     .cover .card { padding: 22px 18px; }
     .cover h2 { font-size: 20px; }
     .cover .two { grid-template-columns: 1fr; }
   }
-  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+  @media (max-width: 1180px) { main { grid-template-columns: minmax(0, 1fr) 280px; gap: 16px; padding: 0 16px; } }
+  @media (max-width: 860px) {
+    main { grid-template-columns: 1fr; }
+    aside.card { position: static; max-height: none; }
+  }
 </style>
 </head>
 <body>
@@ -162,7 +183,8 @@
     <h3>5. 사용 방법</h3>
     <ul>
       <li>키보드 <span class="k">1</span> 긍정, <span class="k">2</span> 중립, <span class="k">3</span> 부정, <span class="k">0</span> 판단할 수 없음, <span class="k">←</span> <span class="k">→</span> 이동. 고르면 다음 공시로 넘어가고, 돌아가서 고칠 수 있습니다.</li>
-      <li>본문이 길면 본문 칸 안에서 스크롤해 끝까지 읽어 주세요. 본문은 앞 4,000자까지만 들어 있어 중간에 끊길 수 있습니다. 보이는 데까지만 보고 판단합니다.</li>
+      <li>본문이 길면 화면을 아래로 내려 끝까지 읽어 주세요. 판정 버튼은 화면 아래에 늘 보입니다. 본문은 앞 4,000자까지만 들어 있어 중간에 끊길 수 있습니다. 보이는 데까지만 보고 판단합니다.</li>
+      <li>본문의 표는 원문에서 칸을 합친 정보가 남아 있지 않아, 머리글 줄과 숫자 줄이 따로 떨어진 표로 보일 수 있습니다. 칸의 순서는 원문과 같습니다. 넓은 표는 좌우로 밀어 볼 수 있습니다.</li>
       <li>판정은 자동으로 저장됩니다. 같은 PC, 같은 브라우저에서 같은 파일을 열면 이어서 할 수 있습니다. 쉴 때마다 오른쪽 위 "내려받기"로 파일을 받아 두면 안전합니다.</li>
       <li>다른 PC나 브라우저에서 이어 하려면 "불러오기"로 받아 둔 파일을 고릅니다.</li>
       <li>100건을 모두 판정하면 "내려받기"로 받은 파일(human_labels_….json)을 보내 주세요.</li>
@@ -178,12 +200,14 @@
       <div class="type">공시 유형 <b id="type"></b></div>
       <div class="title" id="title"></div>
       <div class="body" id="body"></div>
-      <div class="choices">
-        <button data-v="POSITIVE">긍정<small>1</small></button>
-        <button data-v="NEUTRAL">중립<small>2</small></button>
-        <button data-v="NEGATIVE">부정<small>3</small></button>
+      <div class="actions">
+        <div class="choices">
+          <button data-v="POSITIVE">긍정<small>1</small></button>
+          <button data-v="NEUTRAL">중립<small>2</small></button>
+          <button data-v="NEGATIVE">부정<small>3</small></button>
+        </div>
+        <div class="exclude"><button data-v="EXCLUDE">판단할 수 없음 (0)</button></div>
       </div>
-      <div class="exclude"><button data-v="EXCLUDE">판단할 수 없음 (0)</button></div>
       <textarea id="note" placeholder="메모 (선택). 애매했던 이유 등"></textarea>
       <div class="nav">
         <button id="prev">← 이전</button>
@@ -235,14 +259,82 @@ function warn() {
 function labeled() { return ITEMS.filter((it) => state[it.id] && state[it.id].label).length; }
 function firstEmpty() { const i = ITEMS.findIndex((it) => !(state[it.id] && state[it.id].label)); return i; }
 
+// 본문 표시: 내용은 그대로 두고 " | "로 이어진 줄만 표로 보여 준다.
+const SECTION_START = /^\s*(\d+\s*[.)]|-\s*[^\d\s]|[※*·○●■□▶【\[]|[①-⑳]|[가-하][.)])/;
+const BODY_LIMIT = 4000;
+function tableGroups(lines) {
+  // 앞 칸이 위 행과 합쳐진 행(칸 수가 적고 새 항목으로 시작하지 않음)은 앞을 비워 오른쪽에 맞춘다.
+  const rows = [];
+  let anchor = 0;
+  for (const line of lines) {
+    const cells = line.split(" | ");
+    const blank = cells.every((c) => /^[-\s]*$/.test(c));
+    const cont = cells.length < anchor && (blank || !SECTION_START.test(cells[0]));
+    if (!cont) anchor = cells.length;
+    rows.push({ cells, pad: cont ? anchor - cells.length : 0 });
+  }
+  // 칸이 많은 행은 칸 수가 같은 행끼리만 한 표로 묶는다(칸 수가 다른 머리글과 잘못 맞추지 않기 위함).
+  const groups = [];
+  for (const row of rows) {
+    const n = row.pad + row.cells.length;
+    const kind = n >= 5 ? "w" + n : "kv";
+    const last = groups[groups.length - 1];
+    if (last && last.kind === kind) { last.rows.push(row); last.cols = Math.max(last.cols, n); }
+    else groups.push({ kind, rows: [row], cols: n });
+  }
+  return groups;
+}
+function renderBody(box, text) {
+  box.textContent = "";
+  if (!text.trim()) { box.textContent = "(본문 없음)"; return; }
+  let run = [];
+  const flush = () => {
+    if (!run.length) return;
+    for (const g of tableGroups(run)) {
+      const wrap = document.createElement("div");
+      wrap.className = "tw";
+      const table = document.createElement("table");
+      table.className = g.kind === "kv" ? "kv" : "wide";
+      for (const row of g.rows) {
+        const tr = table.insertRow();
+        for (let k = 0; k < row.pad; k += 1) tr.insertCell().className = "pad";
+        row.cells.forEach((c, k) => {
+          const td = tr.insertCell();
+          td.textContent = c;
+          if (g.kind !== "kv" && c.length <= 16) td.classList.add("nw");
+          if (k === 0 && row.pad === 0 && (g.kind === "kv" || g.rows.length > 1)) td.classList.add("l");
+          if (k === row.cells.length - 1) td.colSpan = g.cols - row.pad - row.cells.length + 1;
+        });
+      }
+      wrap.appendChild(table);
+      box.appendChild(wrap);
+    }
+    run = [];
+  };
+  for (const line of text.split("\n")) {
+    if (line.includes(" | ")) { run.push(line); continue; }
+    flush();
+    if (!line.trim()) continue;
+    const p = document.createElement("p");
+    p.textContent = line;
+    box.appendChild(p);
+  }
+  flush();
+  if (text.length >= BODY_LIMIT) {
+    const cut = document.createElement("p");
+    cut.className = "cut";
+    cut.textContent = "(본문은 앞 4,000자까지만 들어 있어 여기서 끊깁니다. 보이는 범위에서 판단합니다.)";
+    box.appendChild(cut);
+  }
+}
+
 function render() {
   const it = ITEMS[cur];
   const s = state[it.id] || {};
   $("pos").textContent = `${cur + 1} / ${ITEMS.length}  ·  ${it.id}`;
   $("type").textContent = it.type;
   $("title").textContent = it.title;
-  $("body").textContent = it.body || "(본문 없음)";
-  $("body").scrollTop = 0;
+  renderBody($("body"), it.body || "");
   document.querySelectorAll("[data-v]").forEach((b) => b.classList.toggle("on", s.label === b.dataset.v));
   $("note").value = s.note || "";
   $("prev").disabled = cur === 0;
@@ -262,11 +354,11 @@ function choose(v) {
   const id = ITEMS[cur].id;
   state[id] = { ...(state[id] || {}), label: v, at: new Date().toISOString() };
   save();
-  if (cur < ITEMS.length - 1) cur += 1;
+  if (cur < ITEMS.length - 1) { cur += 1; window.scrollTo(0, 0); }
   render();
 }
 
-function go(i) { cur = Math.max(0, Math.min(ITEMS.length - 1, i)); render(); }
+function go(i) { cur = Math.max(0, Math.min(ITEMS.length - 1, i)); render(); window.scrollTo(0, 0); }
 
 ITEMS.forEach((it, i) => {
   const c = document.createElement("span");
