@@ -112,6 +112,7 @@ uv run python -m scripts.figures
   - 제목·본문에 회사명이 나온 다른 종목은 관련 종목(RELATED)으로 남깁니다.
 
 - 유효 거래일: OpenDART 목록은 접수일(`rcept_dt`)만 주고 접수 시각은 주지 않습니다. 거래일에 접수된 공시는 그날로, 휴장일에 접수된 공시는 다음 거래일로 배정합니다.
+  - 접수 시각은 DART 누리집의 날짜별 최근공시 화면에서 따로 모을 수 있습니다(`scripts/collect_disclosure_times.py`, 한 번에 하나만 천천히). 장후 공시의 t를 다음 거래일로 옮겨 다시 채점한 결과는 [docs/RESULTS.md](docs/RESULTS.md) 4.7에 있습니다(`scripts/time_correction.py`).
 - 수정주가: KRX 대비(전일 기준가 대비 변동)로 일간 수익률을 계산해 액면분할·감자·권리락을 반영합니다.
 - 초과수익: 종목 수익률에서 같은 시장(KOSPI/KOSDAQ/KONEX) 종목들의 동일가중 평균 수익률을 뺀 값입니다.
 - 시간 분할:
