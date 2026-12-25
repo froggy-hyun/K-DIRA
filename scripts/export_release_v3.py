@@ -59,7 +59,7 @@ def main() -> None:
             target.parent.mkdir(parents=True, exist_ok=True)
             os.link(path, target)  # v2 파일은 바뀌지 않으므로 복사 대신 하드 링크
 
-    rows = load_rows(args.dataset_dir, drop_test=False)
+    rows = load_rows(args.dataset_dir, drop_test=False, basis="filing")
     rows.sort(key=lambda row: tuple(row[key] for key in SORT_KEY))
     write(args.output / "benchmark/label_variants.parquet", label_variants(rows, args.dataset_dir))
     write(args.output / "benchmark/earnings_features.parquet", earnings_table(rows))

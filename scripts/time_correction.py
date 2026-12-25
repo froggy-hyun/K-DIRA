@@ -12,6 +12,9 @@
 2차
 - 순차 평가에서 저장한 예측(2차 2단계, 3차 4단계)을 보정 라벨로 채점
 - 보정 라벨로 다시 가르친 R-full, R-same-n을 보정 라벨로 채점(학습 기간 3년)
+
+여기서 비교하는 예측은 접수일 기준 라벨로 학습한 것이다(reports/filing-date/).
+6단계부터 다른 스크립트의 기본값은 보정 라벨이다.
 """
 
 from __future__ import annotations
@@ -19,9 +22,8 @@ from __future__ import annotations
 import argparse
 import json
 import random
-from bisect import bisect_right
 from collections import Counter, defaultdict
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time
 from pathlib import Path
 from typing import Any
 
@@ -40,57 +42,25 @@ from scripts.dira_main import (
     load_rows,
     paired_bootstrap,
 )
+from scripts.event_time import (
+    DEFAULT_TIMES,
+    EARLY_CLOSE,
+    MARKET_CLOSE,
+    corrected_date,
+    load_times,
+    trading_calendar,
+)
 from scripts.sentiment_llm import OUT_DIR as LLM_DIR
 from scripts.sentiment_llm_eval import FIRST, H4, SECOND, fit_pair, key
 from scripts.walk_forward import SPANS, YEARS
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_TIMES = PROJECT_ROOT / "data/raw/dart_times"
-MARKET_OPEN = time(9, 0)
-MARKET_CLOSE = time(15, 30)
-# 민감도: 종가 단일가 매매가 시작하는 15:20 이후를 장후로 본다.
-EARLY_CLOSE = time(15, 20)
+# 비교 대상인 접수일 기준 결과(6단계에서 옮겨 둔 곳)
+FILING_REPORTS = PROJECT_ROOT / "reports/filing-date"
 SAVED_MODELS = ("R-type", "R-title", "R-full", "R-bert", "S-finbert")
 PAIRS = dict(HYPOTHESES) | {H4: (FIRST, SECOND)}
 H1 = "H1_reaction_full_vs_finbert"
 RETRAIN_SPAN = "3y"
-
-
-def load_times(root: Path) -> dict[str, tuple[str, str]]:
-    """접수번호 → (화면 날짜, 시각). 접수일 이하인 화면 가운데 가장 이른 것."""
-    best: dict[str, tuple[str, str]] = {}
-    for path in sorted(root.glob("*/*.jsonl")):
-        for line in path.read_text(encoding="utf-8").splitlines():
-            row = json.loads(line)
-            if row["listed"] > row["rcept_dt"]:
-                continue
-            candidate = (row["listed"], row["time"])
-            if row["rcept_no"] not in best or candidate < best[row["rcept_no"]]:
-                best[row["rcept_no"]] = candidate
-    return best
-
-
-def trading_calendar(panel: PricePanel) -> list[date]:
-    return [date(1970, 1, 1) + timedelta(days=int(day)) for day in np.unique(panel.days)]
-
-
-def corrected_date(listed: str, clock: str, close: time, trading: list[date]) -> tuple[str, str]:
-    """시각 구분과 보정한 t. 장전·장중은 그날, 장후·휴장일은 다음 거래일."""
-    day = date.fromisoformat(listed)
-    moment = time.fromisoformat(clock)
-    position = bisect_right(trading, day)
-    is_trading = position > 0 and trading[position - 1] == day
-    if not is_trading:
-        session = "NON_TRADING"
-    elif moment < MARKET_OPEN:
-        session = "PRE_MARKET"
-    elif moment <= close:
-        session = "REGULAR"
-    else:
-        session = "AFTER_CLOSE"
-    if session in {"PRE_MARKET", "REGULAR"}:
-        return session, listed
-    return session, trading[position].isoformat() if position < len(trading) else ""
 
 
 def correct_rows(
@@ -260,18 +230,18 @@ def main() -> None:
     parser.add_argument(
         "--predictions",
         type=Path,
-        default=PROJECT_ROOT / "reports/dira-main/test-predictions.jsonl",
+        default=FILING_REPORTS / "dira-main/test-predictions.jsonl",
     )
     parser.add_argument(
-        "--selection", type=Path, default=PROJECT_ROOT / "reports/dira-main/validation.json"
+        "--selection", type=Path, default=FILING_REPORTS / "dira-main/validation.json"
     )
     parser.add_argument(
-        "--walk-forward", type=Path, default=PROJECT_ROOT / "reports/roadmap2/step2/predictions.npz"
+        "--walk-forward", type=Path, default=FILING_REPORTS / "roadmap2/step2/predictions.npz"
     )
     parser.add_argument(
         "--walk-forward-llm",
         type=Path,
-        default=PROJECT_ROOT / "reports/roadmap3/step4/walk_forward_predictions.npz",
+        default=FILING_REPORTS / "roadmap3/step4/walk_forward_predictions.npz",
     )
     parser.add_argument("--output-dir", type=Path, default=PROJECT_ROOT / "reports/roadmap3/step5")
     args = parser.parse_args()
@@ -297,7 +267,7 @@ def llm_labels() -> tuple[dict[str, str], dict[str, str]]:
 def first_stage(args: argparse.Namespace) -> None:
     times = load_times(args.times_dir)
     log(f"times {len(times)}")
-    rows = load_rows(args.dataset_dir, drop_test=False)
+    rows = load_rows(args.dataset_dir, drop_test=False, basis="filing")
     parts = {part: [row for row in rows if row["split"] == part] for part in ("VALIDATION", "TEST")}
 
     # H4 모델(4단계 1차 설정과 같다)
@@ -375,7 +345,11 @@ def first_stage(args: argparse.Namespace) -> None:
 def second_stage(args: argparse.Namespace) -> None:
     times = load_times(args.times_dir)
     llm, sample = llm_labels()
-    rows = [row for row in load_rows(args.dataset_dir, drop_test=False) if row["split"] == "TRAIN"]
+    rows = [
+        row
+        for row in load_rows(args.dataset_dir, drop_test=False, basis="filing")
+        if row["split"] == "TRAIN"
+    ]
     panel = PricePanel(args.dataset_dir / "prices_daily.parquet")
     trading = trading_calendar(panel)
     kept, corrected, dropped = correct_rows(rows, times, panel, trading, MARKET_CLOSE)

@@ -8,8 +8,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import random
 import re
+import sys
 import time
 from collections import Counter, defaultdict
 from collections.abc import Callable
@@ -34,6 +36,7 @@ from scripts.dira_feasibility import (
     evaluate,
     ordered_probabilities,
 )
+from scripts.event_time import DEFAULT_TIMES, attach_event_reactions, load_times
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_DATASET = PROJECT_ROOT / "data/k_dira/v2"
@@ -69,6 +72,10 @@ TYPE_GROUPS = {
     "배당": ("배당",),
 }
 _RCEPT_NO = re.compile(r"rcpNo=(\d{14})")
+# 반응 창의 기준일. event: 접수 시각으로 정한 사건일(기본값, 3차 6단계부터의 주 결과).
+# filing: 접수일(데이터셋 v3의 effective_trade_date, 3차 5단계까지의 결과).
+LABEL_BASES = ("event", "filing")
+LABEL_BASIS = os.environ.get("KDIRA_LABEL_BASIS", "event")
 
 
 def main() -> None:
@@ -86,6 +93,14 @@ def main() -> None:
     parser.add_argument(
         "--skip-bert", action="store_true", help="validation 단계에서 미세조정을 건너뛴다."
     )
+    parser.add_argument(
+        "--keep-selection",
+        type=Path,
+        help=(
+            "validation 단계에서 이 validation.json이 고른 학습 기간과 에폭을 그대로 쓴다. "
+            "기간별 Validation 값은 참고로 적고, R-bert는 고른 에폭까지만 학습한다."
+        ),
+    )
     args = parser.parse_args()
     args.output_dir.mkdir(parents=True, exist_ok=True)
     if args.stage == "validation":
@@ -97,25 +112,36 @@ def main() -> None:
 # --- 데이터 ---
 
 
-def load_rows(dataset_dir: Path, *, drop_test: bool) -> list[dict[str, Any]]:
+def load_rows(
+    dataset_dir: Path, *, drop_test: bool, basis: str | None = None
+) -> list[dict[str, Any]]:
+    basis = basis or LABEL_BASIS
+    if basis not in LABEL_BASES:
+        raise SystemExit(f"KDIRA_LABEL_BASIS는 {LABEL_BASES} 중 하나여야 합니다: {basis}")
     events, _ = build_events(dataset_dir)
     if drop_test:
         # validation 단계는 Test 행의 주가 반응(라벨)을 아예 계산하지 않는다.
         events = [event for event in events if event["split"] != "TEST"]
-    rows = attach_reactions(events, PricePanel(dataset_dir / "prices_daily.parquet"))
-    rows = [row for row in rows if row["split"] in {"TRAIN", "VALIDATION", "TEST"}]
+    events = [event for event in events if event["split"] in {"TRAIN", "VALIDATION", "TEST"}]
     documents = pq.read_table(
         dataset_dir / "documents.parquet",
         columns=["document_id", "snippet", "full_text", "source_url"],
-        filters=pc.field("document_id").isin([row["document_id"] for row in rows]),
+        filters=pc.field("document_id").isin([event["document_id"] for event in events]),
     ).to_pylist()
     by_id = {document["document_id"]: document for document in documents}
-    for row in rows:
-        document = by_id[row["document_id"]]
+    for event in events:
+        document = by_id[event["document_id"]]
         match = _RCEPT_NO.search(str(document["source_url"]))
-        row["rcept_no"] = match.group(1) if match else ""
-        row["heading"] = f"{row['title']} {document['snippet']}"
-        row["body"] = str(document["full_text"] or "")
+        event["rcept_no"] = match.group(1) if match else ""
+        event["heading"] = f"{event['title']} {document['snippet']}"
+        event["body"] = str(document["full_text"] or "")
+    panel = PricePanel(dataset_dir / "prices_daily.parquet")
+    if basis == "filing":
+        rows = attach_reactions(events, panel)
+        dropped: dict[str, int] = {}
+    else:
+        rows, dropped = attach_event_reactions(events, panel, load_times(DEFAULT_TIMES))
+    print(f"label basis {basis}: rows {len(rows)}, dropped {dropped}", file=sys.stderr, flush=True)
     return rows
 
 
@@ -241,8 +267,12 @@ def train_bert(
     base_dir: Path,
     output_dir: Path,
     log: Callable[[str], None],
+    stop_after: int | None = None,
 ) -> list[dict[str, Any]]:
-    """KR-FinBERT-SC 인코더에 새 분류층을 붙여 반응 라벨로 미세조정한다. 에폭마다 저장·평가."""
+    """KR-FinBERT-SC 인코더에 새 분류층을 붙여 반응 라벨로 미세조정한다. 에폭마다 저장·평가.
+
+    stop_after를 주면 학습률 일정은 전체 에폭 기준 그대로 두고 그 에폭까지만 학습한다.
+    """
     import torch
     from transformers import (
         AutoModelForSequenceClassification,
@@ -319,6 +349,8 @@ def train_bert(
         metrics = evaluate(validation, probabilities)
         log(f"epoch {epoch} validation macro_f1 {metrics['macro_f1']}")
         results.append({"epoch": epoch, "checkpoint": _relative(checkpoint), "validation": metrics})
+        if stop_after is not None and epoch >= stop_after:
+            break
     return results
 
 
@@ -356,10 +388,19 @@ def run_validation(args: argparse.Namespace) -> None:
         metrics = evaluate(validation, model.predict(validation))
         windows[window] = {"train_count": len(subset), "validation": metrics}
         log(f"window {window} n={len(subset)} R-full validation macro_f1 {metrics['macro_f1']}")
-    chosen = max(windows, key=lambda name: windows[name]["validation"]["macro_f1"])
+    kept: dict[str, Any] | None = None
+    if args.keep_selection is not None:
+        kept = json.loads(args.keep_selection.read_text(encoding="utf-8"))
+    chosen = (
+        kept["chosen_window"]
+        if kept
+        else max(windows, key=lambda name: windows[name]["validation"]["macro_f1"])
+    )
     report: dict[str, Any] = {
         "schema_version": "k-dira-main-validation/v1",
         "generated_at": datetime.now().astimezone().isoformat(),
+        "label_basis": LABEL_BASIS,
+        "selection_kept_from": _relative(args.keep_selection) if kept else None,
         "windows": windows,
         "chosen_window": chosen,
         "bert_settings": BERT_SETTINGS,
@@ -369,8 +410,15 @@ def run_validation(args: argparse.Namespace) -> None:
         return
     subset = [row for row in train if in_window(row, chosen)]
     log(f"R-bert training on window {chosen} n={len(subset)}")
-    epochs = train_bert(subset, validation, args.finbert_dir, args.bert_output_dir, log)
-    best = max(epochs, key=lambda item: item["validation"]["macro_f1"])
+    stop_after = int(kept["chosen_epoch"]) if kept else None
+    epochs = train_bert(
+        subset, validation, args.finbert_dir, args.bert_output_dir, log, stop_after=stop_after
+    )
+    best = (
+        next(item for item in epochs if item["epoch"] == stop_after)
+        if stop_after
+        else max(epochs, key=lambda item: item["validation"]["macro_f1"])
+    )
     report |= {"bert_epochs": epochs, "chosen_epoch": best["epoch"]}
     report["chosen_checkpoint"] = best["checkpoint"]
     _write(args.output_dir / "validation.json", report)
@@ -425,6 +473,11 @@ def run_test(args: argparse.Namespace) -> None:
     report = {
         "schema_version": "k-dira-main-test/v1",
         "generated_at": datetime.now().astimezone().isoformat(),
+        "label_basis": LABEL_BASIS,
+        "sessions": {
+            "validation": dict(Counter(row.get("session", "") for row in validation)),
+            "test": dict(Counter(row.get("session", "") for row in test)),
+        },
         "selection": {
             "window": window,
             "epoch": selection.get("chosen_epoch"),
@@ -451,6 +504,8 @@ def run_test(args: argparse.Namespace) -> None:
                 "rcept_no": row["rcept_no"],
                 "stock_code": row["stock_code"],
                 "effective_trade_date": row["effective_trade_date"],
+                "filing_trade_date": row.get("filing_trade_date", row["effective_trade_date"]),
+                "session": row.get("session", ""),
                 "report_type": row["report_type"],
                 "label": row["label"],
                 "scar": round(float(row["scar"]), 6),

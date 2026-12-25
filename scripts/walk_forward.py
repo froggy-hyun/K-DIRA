@@ -20,6 +20,7 @@ from scripts.dira_feasibility import evaluate
 from scripts.dira_main import (
     DEFAULT_DATASET,
     DEFAULT_FINBERT,
+    LABEL_BASIS,
     LinearModel,
     finbert_sentiment,
     load_rows,
@@ -99,6 +100,7 @@ def main() -> None:
     report: dict[str, Any] = {
         "schema_version": "k-dira-roadmap2-step2/v1",
         "generated_at": datetime.now().astimezone().isoformat(),
+        "label_basis": LABEL_BASIS,
         "years": years_report,
         "pooled": pooled(by_year, predictions),
     }
@@ -121,6 +123,10 @@ def main() -> None:
                             "rcept_no": row["rcept_no"],
                             "stock_code": row["stock_code"],
                             "effective_trade_date": row["effective_trade_date"],
+                            "filing_trade_date": row.get(
+                                "filing_trade_date", row["effective_trade_date"]
+                            ),
+                            "session": row.get("session", ""),
                             "report_type": row["report_type"],
                             "label": row["label"],
                             "scar": round(float(row["scar"]), 6),

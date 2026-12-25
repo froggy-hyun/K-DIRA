@@ -79,7 +79,7 @@ def main() -> None:
         (args.output / "benchmark/results" / name).write_text(text, encoding="utf-8")
     shutil.copy2(args.stock_history, args.output / "reference" / args.stock_history.name)
 
-    rows = load_rows(args.dataset_dir, drop_test=False)
+    rows = load_rows(args.dataset_dir, drop_test=False, basis="filing")
     rows.sort(key=lambda row: (row["effective_trade_date"], row["rcept_no"], row["stock_code"]))
     table = pa.table({column: [row[column] for row in rows] for column in EVENT_COLUMNS})
     pq.write_table(table, args.output / "benchmark/dira_events.parquet", compression="zstd")

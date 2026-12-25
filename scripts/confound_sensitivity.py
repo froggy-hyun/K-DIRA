@@ -5,6 +5,8 @@ H4는 본문 기준 감성 라벨로 scripts/sentiment_llm_eval.py에서 다시 
 - strict 제외: strict_confounded(같은 종목 ±3일 안에 다른 공시, 유형 무관)
 - 몰린 날 제외: 그날 표본 공시 수가 연도 안 상위 10%인 거래일
 - 시장 급변일 제외: 그날 시장 동일가중 수익률 절대값이 연도·시장 안 상위 5%인 거래일
+- 사건일 기준 교란 제외(3차 6단계): 같은 종목의 다른 유형 중요 공시가 사건일 ±3 달력일 안에
+  있는 공시. 표본은 접수일 기준 ±3일로 걸렀으므로 사건일로 다시 본다.
 """
 
 from __future__ import annotations
@@ -19,8 +21,15 @@ from typing import Any
 
 import numpy as np
 
-from scripts.dira_feasibility import evaluate
+from scripts.dira_feasibility import PricePanel, evaluate, material_candidates
 from scripts.dira_main import DEFAULT_DATASET, load_rows, paired_bootstrap
+from scripts.event_time import (
+    DEFAULT_TIMES,
+    MARKET_CLOSE,
+    corrected_date,
+    load_times,
+    trading_calendar,
+)
 from scripts.factor_labels import group_mean_adjusted, price_arrays
 from scripts.walk_forward import COMPARISONS, YEARS
 
@@ -48,6 +57,43 @@ def market_moves(dataset_dir: Path) -> dict[tuple[str, str], float]:
     return {
         (str(arrays["market_names"][m]), str(date.fromordinal(int(d) + 719163))): float(v)
         for (m, d), v in zip(unique, values, strict=True)
+    }
+
+
+def event_confounded(dataset_dir: Path) -> tuple[set[tuple[str, str]], dict[str, int]]:
+    """사건일 기준으로 교란인 (접수번호, 종목)과 건수 요약.
+
+    중요 공시 후보(교란 제외 전) 전체의 사건일을 구해, 같은 종목의 다른 유형 공시가
+    사건일 ±3 달력일 안에 있으면 교란으로 본다. 시각이 없는 후보는 접수일 기준 날짜를 쓴다.
+    """
+    candidates, _ = material_candidates(dataset_dir)
+    times = load_times(DEFAULT_TIMES)
+    trading = trading_calendar(PricePanel(dataset_dir / "prices_daily.parquet"))
+    by_stock: dict[str, list[tuple[date, str, str]]] = defaultdict(list)
+    without_time = 0
+    for (stock_code, trade_date, report_type), row in candidates.items():
+        found = times.get(row["rcept_no"])
+        event_date = corrected_date(*found, MARKET_CLOSE, trading)[1] if found else ""
+        if not found:
+            without_time += 1
+        day = date.fromisoformat(event_date or trade_date)
+        by_stock[stock_code].append((day, report_type, row["rcept_no"]))
+    confounded: set[tuple[str, str]] = set()
+    same_day_same_type = 0
+    for stock_code, items in by_stock.items():
+        seen = Counter((day, report_type) for day, report_type, _ in items)
+        same_day_same_type += sum(count - 1 for count in seen.values() if count > 1)
+        for day, report_type, rcept_no in items:
+            if any(
+                other_type != report_type and abs((other - day).days) <= 3
+                for other, other_type, _ in items
+            ):
+                confounded.add((rcept_no, stock_code))
+    return confounded, {
+        "candidates": len(candidates),
+        "candidates_without_time": without_time,
+        "candidates_event_confounded": len(confounded),
+        "candidates_same_stock_event_day_type": same_day_same_type,
     }
 
 
@@ -95,6 +141,13 @@ def main() -> None:
         source = events[(row["rcept_no"], row["stock_code"])]
         row["strict_confounded"] = bool(source["strict_confounded"])
         row["market"] = source["market"]
+    confounded, confound_counts = event_confounded(args.dataset_dir)
+    duplicates = Counter(
+        (row["stock_code"], row["effective_trade_date"], row["report_type"]) for row in rows
+    )
+    confound_counts["rows_same_stock_event_day_type"] = sum(
+        count for count in duplicates.values() if count > 1
+    )
     moves = market_moves(args.dataset_dir)
     log("inputs ready")
 
@@ -117,6 +170,9 @@ def main() -> None:
         "no_market_move_days": [
             (row["market"], row["effective_trade_date"]) not in moving for row in rows
         ],
+        "no_event_confounded": [
+            (row["rcept_no"], row["stock_code"]) not in confounded for row in rows
+        ],
     }
     report: dict[str, Any] = {
         "schema_version": "k-dira-roadmap3-step2/v1",
@@ -124,6 +180,7 @@ def main() -> None:
         "span": SPAN,
         "busy_share": BUSY_SHARE,
         "move_share": MOVE_SHARE,
+        "event_confound": confound_counts,
         "subsets": {},
     }
     for name, mask in subsets.items():

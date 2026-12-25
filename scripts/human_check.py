@@ -21,6 +21,7 @@ import numpy as np
 
 from kdira.jsonl import load_jsonl_payloads
 from scripts.dira_feasibility import LABELS
+from scripts.dira_main import DEFAULT_DATASET, LABEL_BASIS, load_rows
 from scripts.sentiment_llm import BODY_CHARS, load_events
 from scripts.sentiment_llm import OUT_DIR as LLM_DIR
 
@@ -134,12 +135,31 @@ def score(args: argparse.Namespace) -> None:
         "human_vs_llm": agreement_block(
             [(human[r["item_id"]], llm[r["custom_id"]]) for r in kept], seed=SEED
         ),
+    }
+    # 정답 키의 반응 라벨은 접수일 기준이다. 주 결과는 사건일 기준(보정) 라벨로 낸다.
+    reaction = {
+        f"{row['rcept_no']}-{row['stock_code']}": row["label"]
+        for row in load_rows(DEFAULT_DATASET, drop_test=False)
+        if row["split"] == "TEST"
+    }
+    with_reaction = [r for r in kept if r["custom_id"] in reaction]
+    report |= {
+        "reaction_label_basis": LABEL_BASIS,
+        "without_reaction_label": len(kept) - len(with_reaction),
         "human_vs_reaction": agreement_block(
-            [(human[r["item_id"]], r["reaction_label"]) for r in kept], seed=SEED
+            [(human[r["item_id"]], reaction[r["custom_id"]]) for r in with_reaction], seed=SEED
         ),
         "llm_vs_reaction": agreement_block(
-            [(llm[r["custom_id"]], r["reaction_label"]) for r in kept], seed=SEED
+            [(llm[r["custom_id"]], reaction[r["custom_id"]]) for r in with_reaction], seed=SEED
         ),
+        "filing_date_labels": {
+            "human_vs_reaction": agreement_block(
+                [(human[r["item_id"]], r["reaction_label"]) for r in kept], seed=SEED
+            ),
+            "llm_vs_reaction": agreement_block(
+                [(llm[r["custom_id"]], r["reaction_label"]) for r in kept], seed=SEED
+            ),
+        },
     }
     args.output.parent.mkdir(parents=True, exist_ok=True)
     text = json.dumps(report, ensure_ascii=False, indent=2) + "\n"

@@ -22,7 +22,13 @@ from typing import Any
 import numpy as np
 
 from kdira.jsonl import load_jsonl_payloads
-from scripts.confound_sensitivity import BUSY_SHARE, MOVE_SHARE, market_moves, top_days
+from scripts.confound_sensitivity import (
+    BUSY_SHARE,
+    MOVE_SHARE,
+    event_confounded,
+    market_moves,
+    top_days,
+)
 from scripts.dira_feasibility import evaluate
 from scripts.dira_main import DEFAULT_DATASET, LinearModel, in_window, load_rows, paired_bootstrap
 from scripts.factor_labels import (
@@ -154,6 +160,7 @@ def main() -> None:
     np.savez_compressed(args.output_dir / "walk_forward_predictions.npz", **arrays)
 
     # 교란 제외 부분집합(3년)
+    confounded, _ = event_confounded(args.dataset_dir)
     moves = market_moves(args.dataset_dir)
     busy: set[str] = set()
     moving: set[tuple[str, str]] = set()
@@ -171,6 +178,9 @@ def main() -> None:
         "no_busy_days": [row["effective_trade_date"] not in busy for row in stacked],
         "no_market_move_days": [
             (row["market"], row["effective_trade_date"]) not in moving for row in stacked
+        ],
+        "no_event_confounded": [
+            (row["rcept_no"], row["stock_code"]) not in confounded for row in stacked
         ],
     }
     merged3 = {

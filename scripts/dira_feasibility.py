@@ -204,7 +204,10 @@ def reaction_label(scar: float) -> str:
     return "NEUTRAL"
 
 
-def build_events(dataset_dir: Path) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+def material_candidates(
+    dataset_dir: Path,
+) -> tuple[dict[tuple[str, str, str], dict[str, Any]], Counter[str]]:
+    """(종목, 유효거래일, 유형)마다 하나씩 고른 중요 공시. 교란 제외 전 단계다."""
     documents = pq.read_table(
         dataset_dir / "documents.parquet",
         columns=[
@@ -256,6 +259,7 @@ def build_events(dataset_dir: Path) -> tuple[list[dict[str, Any]], dict[str, Any
             continue
         candidates[key] = {
             "order": order,
+            "rcept_no": order[0] if order[0] != "9" * 14 else "",
             "document_id": document["document_id"],
             "stock_code": stock_code,
             "effective_trade_date": str(document["effective_trade_date"]),
@@ -273,7 +277,11 @@ def build_events(dataset_dir: Path) -> tuple[list[dict[str, Any]], dict[str, Any
     funnel["material_dedup_stock_date_type"] = len(candidates)
     for candidate in candidates.values():
         del candidate["order"]
+    return candidates, funnel
 
+
+def build_events(dataset_dir: Path) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    candidates, funnel = material_candidates(dataset_dir)
     by_stock: dict[str, list[tuple[date, str]]] = defaultdict(list)
     for stock_code, trade_date, report_type in candidates:
         by_stock[stock_code].append((date.fromisoformat(trade_date), report_type))
