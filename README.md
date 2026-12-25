@@ -3,7 +3,7 @@
 K-DIRA (Korean Disclosure–Investor Reaction Alignment)는 국내 상장사 공시를 텍스트 감성이 아니라 공시 이후 실제 시장 반응으로 호재·악재 라벨링하는 연구 코드입니다.
 
 - 입력: OpenDART 공시 목록·공시 원문, 일별 주가
-- 라벨: 공시 이후 [t, t+1] 시장조정 누적초과수익률을 표준화한 값(SCAR)
+- 라벨: 공시 이후 [t, t+1] 시장조정 누적초과수익률을 표준화한 값(SCAR). t는 사건일(장 마감 뒤 공시는 다음 거래일)
 - 질문: 시장 반응 라벨로 학습한 모델이 기존 텍스트 감성 분류보다 새 공시의 호재·악재를 더 잘 가려내는가
 
 이 저장소에는 코드만 있습니다. 데이터는 GitHub 릴리스 [k-dira-v3](https://github.com/froggy-hyun/K-DIRA/releases/tag/k-dira-v3)로 배포하며(이전 판 [k-dira-v2](https://github.com/froggy-hyun/K-DIRA/releases/tag/k-dira-v2))(CC BY 4.0, 설명서: [docs/DATASET_CARD.md](docs/DATASET_CARD.md)), 아래 스크립트로 처음부터 다시 만들 수도 있습니다.
@@ -89,7 +89,18 @@ uv run python -m scripts.bert_settings report --chosen head-lr1e-05-seed1,head-l
 # 10) v3 공개본과 논문 그림 (data/release/k-dira-v3, docs/figures)
 uv run python -m scripts.export_release_v3
 uv run python -m scripts.figures
+
+# 11) 3차 연구(docs/ROADMAP3.md): 접수 시각을 모으고 사건일 기준 라벨로 7) ~ 10)의 분석을 차례로 다시 돌립니다.
+uv run python -m scripts.collect_disclosure_times --start 2015-01-01 --end 2026-12-08
+caffeinate -i bash scripts/rerun_event_basis.sh
 ```
+
+### 라벨 기준일
+
+- 분석 스크립트는 기본으로 사건일 기준 라벨을 씁니다. 사건일은 장전·장중 공시는 접수일, 장 마감(15:30) 뒤나 휴장일 공시는 다음 거래일입니다(`scripts/event_time.py`). 접수 시각 자료(`data/raw/dart_times/`)가 있어야 합니다.
+- `KDIRA_LABEL_BASIS=filing`을 주면 접수일 기준으로 돌아갑니다. 공개본 v2·v3를 만드는 스크립트는 늘 접수일 기준입니다.
+- 7) ~ 10)을 처음부터 돌릴 때는 `KDIRA_LABEL_BASIS=filing`으로 학습 기간·에폭을 고른 뒤, 결과를 `reports/filing-date/`와 `models/filing-date/`로 옮기고 11)을 돌립니다. 11)은 그 선택을 그대로 씁니다.
+- 접수 시각 수집은 DART 누리집 화면을 읽습니다. 수집기는 하나만, 요청 간격 2초 이상으로 돌립니다. 여러 개를 함께 돌리면 접속이 막힙니다.
 
 `--resume`은 앞선 수집 리포트에서 끝난 구간을 건너뜁니다. 한도에 걸려 멈추면 다음 날 같은 명령으로 이어받습니다. 원문 수집도 같은 명령을 다시 실행하면 받지 않은 공시만 받습니다. 원문은 공시 1건에 요청 1번이라 약 11만 건에 인증키 3개로 이틀이 걸립니다.
 
@@ -112,7 +123,8 @@ uv run python -m scripts.figures
   - 제목·본문에 회사명이 나온 다른 종목은 관련 종목(RELATED)으로 남깁니다.
 
 - 유효 거래일: OpenDART 목록은 접수일(`rcept_dt`)만 주고 접수 시각은 주지 않습니다. 거래일에 접수된 공시는 그날로, 휴장일에 접수된 공시는 다음 거래일로 배정합니다.
-  - 접수 시각은 DART 누리집의 날짜별 최근공시 화면에서 따로 모을 수 있습니다(`scripts/collect_disclosure_times.py`, 한 번에 하나만 천천히). 장후 공시의 t를 다음 거래일로 옮겨 다시 채점한 결과는 [docs/RESULTS.md](docs/RESULTS.md) 4.7에 있습니다(`scripts/time_correction.py`).
+  - 접수 시각은 DART 누리집의 날짜별 최근공시 화면에서 따로 모읍니다(`scripts/collect_disclosure_times.py`). 데이터셋 파일의 유효 거래일은 접수일 기준 그대로이고, 실험은 접수 시각으로 정한 사건일을 씁니다(위 "라벨 기준일").
+  - 접수일 기준 결과와 사건일 기준 결과의 비교는 [docs/RESULTS.md](docs/RESULTS.md) 4.7에 있습니다. 예측을 그대로 두고 정답만 바꿔 채점하는 스크립트는 `scripts/time_correction.py`입니다.
 - 수정주가: KRX 대비(전일 기준가 대비 변동)로 일간 수익률을 계산해 액면분할·감자·권리락을 반영합니다.
 - 초과수익: 종목 수익률에서 같은 시장(KOSPI/KOSDAQ/KONEX) 종목들의 동일가중 평균 수익률을 뺀 값입니다.
 - 시간 분할:

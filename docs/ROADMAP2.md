@@ -31,7 +31,7 @@
 | 3 | 실적 공시 수치 특징(Q3) | 완료 | 2026-12-08 |
 | 4 | SCAR 회귀·순위 평가(Q4) | 완료 | 2026-12-08 |
 | 5 | 사전학습 모델 설정 개선(Q5) | 완료 | 2026-12-09 |
-| 6 | 전향적 검증(2026-12-04 이후 공시) | 모델 고정 완료, 평가는 논문 뒤 | 고정 2026-12-09 |
+| 6 | 전향적 검증(2026-12-04 이후 공시) | 모델 고정 완료, 평가는 논문 뒤 | 고정 2026-12-09, 사건일 기준으로 다시 고정 2026-12-26 |
 | 7 | 데이터셋 v3 공개와 논문 결과 정리 | 완료 | 2026-12-09 |
 
 ## 단계별 계획
@@ -307,7 +307,7 @@
 
 결과 기록:
 
-- 모델 고정: 2026-12-09 05:15(KST), 커밋 `3704d1c`, `scripts/freeze_models.py`(약 30분), 기록 `reports/roadmap2/step6/freeze.json`.
+- 모델 고정(접수일 기준 라벨, 이전 고정본): 2026-12-09 05:15(KST), 커밋 `3704d1c`, `scripts/freeze_models.py`(약 30분), 기록 `reports/roadmap2/step6/freeze.json`(지금은 `reports/filing-date/` 아래, 모델 파일은 `models/filing-date/` 아래).
   - 학습 자료: 라벨 있는 전체 112,610건(2015-01-02 ~ 2026-12-03), NEGATIVE 16,262 / NEUTRAL 77,241 / POSITIVE 19,107
   - 미세조정 모델은 5단계에서 고른 앞 512·학습률 1e-5 시드 3개(2023-01 이후 Train으로 학습)를 그대로 씁니다.
   - 파일 해시(sha256, 폴더는 파일 경로와 내용을 차례로 넣어 계산)
@@ -332,6 +332,27 @@
 | `market_impacts.parquet` | `7f6f36ff95b7ed17419d7310f49143b1dfd44e4d31560e1ba37fbcbb8cbff246` |
 | `prices_daily.parquet` | `ff25ab805e5d47e0499d810a17996f9a7b11ce64cf7f91b96e4ad0b42e33f061` |
 | `splits.parquet` | `3eacb3655919fd50f58b7e43fbba4899b1549c5a1882df53e06e5555bd438780` |
+
+- 다시 고정(사건일 기준 라벨, 3차 6단계): 2026-12-26 08:41(KST), 커밋 `1faa982`, `scripts/freeze_models.py`(약 24분), 기록 `reports/roadmap2/step6/freeze.json`.
+  - 3차 6단계에서 논문의 주 결과를 사건일 기준 라벨로 바꿨으므로, 전향적 검증에 쓸 모델도 같은 라벨로 다시 학습해 고정했습니다. 2026-12-04 이후 자료는 여전히 수집하지 않은 상태입니다.
+  - 이전 고정본은 `models/filing-date/roadmap2-frozen/`과 `reports/filing-date/roadmap2/step6/freeze.json`에 그대로 있습니다. 전향적 검증의 주 결과는 새 고정본으로 내고, 이전 고정본은 비교용으로 남겨 둡니다.
+  - 학습 자료: 사건일 기준 라벨이 있는 112,423건(사건일 2015-01-02 ~ 2026-12-03), NEGATIVE 17,087 / NEUTRAL 76,608 / POSITIVE 18,728
+  - 감성 라벨 모델이 바뀌었습니다. 이전 고정본의 S-silver는 삭제한 제목 기준 라벨로 만든 것이라 쓰지 않습니다. 대신 본문 기준 LLM 감성 라벨이 붙은 Train 공시 6,594건으로 S-llm과 R-same-n을 학습해 넣었습니다(3차 4단계와 같은 설정). H4는 이 둘로 봅니다.
+  - 미세조정 모델은 3차 6단계에서 사건일 기준 라벨로 다시 학습한 시드 3개(앞 512·학습률 1e-5, 2023-01 이후 Train)입니다.
+  - 데이터 파일 5개와 S-finbert의 해시는 이전 고정본과 같습니다.
+
+| 모델 | 파일 | sha256 |
+|---|---|---|
+| R-type | `models/roadmap2-frozen/R-type.pkl` | `1bd651017cb428682041424af608582e22cb019d4bbb8c9fa9b0416e7766d9a8` |
+| R-title | `models/roadmap2-frozen/R-title.pkl` | `842eb26b335baddb5a2b3e305fa38ab13216ad74840ce5018be8c493dcf5854d` |
+| R-full | `models/roadmap2-frozen/R-full.pkl` | `33c1c5c59f2a33a4763593a426c70029149c20ee81689faaf5c25b18b329307e` |
+| R-full+num | `models/roadmap2-frozen/R-full+num.pkl` | `0cdff7b493a559bbc39e37ed70b9fb5cc961a14688a563c199cbdd6b0aaade0f` |
+| S-llm | `models/roadmap2-frozen/S-llm.pkl` | `d32dc88c39f836d6ce8e8635b0c142b5b4b0ed5e2c167cc9026c320c8f9f5b24` |
+| R-same-n | `models/roadmap2-frozen/R-same-n.pkl` | `2c26671f1ce25724906f0cc68a734fe6ed57e00527c870225619674eea6b39ff` |
+| S-finbert | `models/kr-finbert-sc-raw-reference` | `c2335d1c7383133c94c5acf46159ead765112194bf10141b6de5ea6ac5841e2f` |
+| R-bert*-1 | `models/roadmap2-bert/head-lr1e-05-seed1` | `7f4a798789e23a95504a6dea3c05cda0dc2c92ffce5d4bbc54b1ea7961636578` |
+| R-bert*-2 | `models/roadmap2-bert/head-lr1e-05-seed2` | `c796ffd2747a6494346279782848e970e45548be5d20351548850fa8493b1d38` |
+| R-bert*-3 | `models/roadmap2-bert/head-lr1e-05-seed3` | `49e26713a793b97ab343c4b77a496450bd38e5f3556045c6c9ac29f2e4d7f2b1` |
 
 ### 7단계. 데이터셋 v3 공개와 논문 결과 정리
 
