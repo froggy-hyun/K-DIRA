@@ -8,7 +8,7 @@ K-DIRA (Korean Disclosure–Investor Reaction Alignment)는 국내 상장사 공
 
 이 저장소에는 코드만 있습니다. 데이터는 GitHub 릴리스 [k-dira-v3](https://github.com/froggy-hyun/K-DIRA/releases/tag/k-dira-v3)로 배포하며(이전 판 [k-dira-v2](https://github.com/froggy-hyun/K-DIRA/releases/tag/k-dira-v2))(CC BY 4.0, 설명서: [docs/DATASET_CARD.md](docs/DATASET_CARD.md)), 아래 스크립트로 처음부터 다시 만들 수도 있습니다.
 
-연구 진행 순서와 단계별 목표는 [docs/ROADMAP.md](docs/ROADMAP.md)(1차, 완료), [docs/ROADMAP2.md](docs/ROADMAP2.md)(2차, 완료), [docs/ROADMAP3.md](docs/ROADMAP3.md)(3차, 진행 중)에 있습니다. 결과를 논문 구성에 맞춰 모은 문서는 [docs/RESULTS.md](docs/RESULTS.md)입니다.
+연구 진행 순서와 단계별 목표는 [docs/ROADMAP.md](docs/ROADMAP.md)(1차, 완료), [docs/ROADMAP2.md](docs/ROADMAP2.md)(2차, 완료), [docs/ROADMAP3.md](docs/ROADMAP3.md)(3차, 진행 중), [docs/ROADMAP4.md](docs/ROADMAP4.md)(4차, 진행 중)에 있습니다. 결과를 논문 구성에 맞춰 모은 문서는 [docs/RESULTS.md](docs/RESULTS.md)입니다.
 
 ## 데이터 원천
 
@@ -93,6 +93,10 @@ uv run python -m scripts.figures
 # 11) 3차 연구(docs/ROADMAP3.md): 접수 시각을 모으고 사건일 기준 라벨로 7) ~ 10)의 분석을 차례로 다시 돌립니다.
 uv run python -m scripts.collect_disclosure_times --start 2015-01-01 --end 2026-12-08
 caffeinate -i bash scripts/rerun_event_basis.sh
+
+# 12) 4차 연구(docs/ROADMAP4.md): 공시 뒤 처음 거래할 수 있는 가격에 들어갔을 때의 수익. 11)의 순차 평가 예측을 다시 씁니다.
+uv run python -m scripts.tradable_returns
+uv run python -m scripts.figures
 ```
 
 ### 라벨 기준일

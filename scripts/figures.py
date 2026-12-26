@@ -2,12 +2,15 @@
 
 - walk_forward_macro_f1.png: 2018 ~ 2025 연도별 macro-F1(학습 기간 3년)
 - ranking_by_type.png: 공시 유형별 R-title → R-full 분류 점수의 Spearman(4단계)
+- tradable_by_decile.png: R-full 점수 10분위별 진입 전·거래 가능·지연 구간 수익(4차 1단계)
+- tradable_portfolio.png: 매수 − 매도 달력 시간 포트폴리오의 비용별 누적 수익(4차 1단계)
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+from datetime import date
 from pathlib import Path
 
 import matplotlib
@@ -17,6 +20,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 REPORTS = PROJECT_ROOT / "reports/roadmap2"
+TRADABLE = PROJECT_ROOT / "reports/roadmap4/step1"
 SERIES = (  # 이름, 표시, 색(고정 순서)
     ("R-full", "R-full (반응, 원문)", "#257de0"),
     ("R-title", "R-title (반응, 제목)", "#f47230"),
@@ -30,6 +34,16 @@ TYPES = (
     ("현금ㆍ현물배당결정", "현금배당"),
 )
 TEXT, MUTED, GRID = "#191919", "#666666", "#e5e5e5"
+WINDOW_SERIES = (  # 구간, 표시, 색
+    ("w0", "진입 전(직전 종가 → 진입 가격)", "#f47230"),
+    ("w1", "거래 가능(진입 가격 → t+1 종가)", "#257de0"),
+    ("w2", "지연(t+1 종가 → t+5 종가)", "#00b894"),
+)
+COST_SERIES = (  # 왕복 비용 키, 표시, 색
+    ("0.0000", "비용 없음", "#257de0"),
+    ("0.0030", "왕복 0.30%", "#f47230"),
+    ("0.0060", "왕복 0.60%", "#00b894"),
+)
 
 
 def setup() -> None:
@@ -112,6 +126,73 @@ def ranking_by_type(output: Path) -> None:
     plt.close(fig)
 
 
+def tradable_by_decile(output: Path) -> None:
+    report = json.loads((TRADABLE / "report.json").read_text(encoding="utf-8"))
+    rows = report["walk_forward"]["deciles"]
+    positions = [row["decile"] for row in rows]
+    fig, ax = plt.subplots(figsize=(7, 4.2), dpi=200)
+    for (key, label, color), lift in zip(WINDOW_SERIES, (0, -6, 6), strict=True):
+        values = [row[key] * 100 for row in rows]
+        ax.plot(positions, values, color=color, linewidth=2, marker="o", markersize=5, label=label)
+        for index in (0, -1):
+            ax.annotate(
+                f"{values[index]:+.2f}",
+                (positions[index], values[index]),
+                xytext=(-8 if index == 0 else 8, lift if index else 0),
+                textcoords="offset points",
+                ha="right" if index == 0 else "left",
+                va="center",
+                color=TEXT,
+                fontsize=8,
+            )
+    ax.axhline(0, color=MUTED, linewidth=0.8)
+    ax.set_xticks(positions)
+    ax.set_xlim(-0.1, 11.1)
+    ax.set_xlabel("R-full 점수 10분위(1 = 악재 쪽, 10 = 호재 쪽, 연도 안에서 나눔)")
+    ax.set_ylabel("평균 비정상수익(%)")
+    ax.grid(axis="y", color=GRID, linewidth=0.8)
+    ax.set_axisbelow(True)
+    ax.legend(frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.2), fontsize=8, ncol=3)
+    ax.set_title("공시 반응은 언제 가격에 들어가는가(2018 ~ 2025)", color=TEXT, fontsize=11)
+    fig.tight_layout()
+    fig.savefig(output / "tradable_by_decile.png")
+    plt.close(fig)
+
+
+def tradable_portfolio(output: Path) -> None:
+    series = json.loads((TRADABLE / "portfolio.json").read_text(encoding="utf-8"))["walk_forward"]
+    dates = [date.fromisoformat(day) for day in series["dates"]]
+    fig, ax = plt.subplots(figsize=(7, 4.2), dpi=200)
+    for key, label, color in COST_SERIES:
+        total = 0.0
+        values = []
+        for value in series[key]:
+            total += value * 100
+            values.append(total)
+        ax.plot(dates, values, color=color, linewidth=2, label=label)  # type: ignore[arg-type]
+        ax.annotate(
+            f"{label} {values[-1]:+.0f}%",
+            (dates[-1], values[-1]),
+            xytext=(6, 0),
+            textcoords="offset points",
+            va="center",
+            color=TEXT,
+            fontsize=8,
+        )
+    ax.axhline(0, color=MUTED, linewidth=0.8)
+    ax.set_xlim(dates[0], dates[-1] + (dates[-1] - dates[0]) * 0.2)  # type: ignore[arg-type]
+    ax.set_ylabel("일별 수익의 누적 합(%, 복리 아님)")
+    ax.grid(axis="y", color=GRID, linewidth=0.8)
+    ax.set_axisbelow(True)
+    ax.legend(frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.1), fontsize=8, ncol=3)
+    ax.set_title(
+        "매수 신호를 사고 매도 신호를 판 포트폴리오: 거래 비용별 누적 수익", color=TEXT, fontsize=11
+    )
+    fig.tight_layout()
+    fig.savefig(output / "tradable_portfolio.png")
+    plt.close(fig)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=PROJECT_ROOT / "docs/figures")
@@ -120,6 +201,9 @@ def main() -> None:
     setup()
     walk_forward(args.output)
     ranking_by_type(args.output)
+    if (TRADABLE / "report.json").exists():
+        tradable_by_decile(args.output)
+        tradable_portfolio(args.output)
 
 
 if __name__ == "__main__":
