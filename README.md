@@ -96,6 +96,8 @@ caffeinate -i bash scripts/rerun_event_basis.sh
 
 # 12) 4차 연구(docs/ROADMAP4.md): 공시 뒤 처음 거래할 수 있는 가격에 들어갔을 때의 수익. 11)의 순차 평가 예측을 다시 씁니다.
 uv run python -m scripts.tradable_returns
+# 악재 예측을 경보로 썼을 때의 손실과 큰 하락 비율(4차 2단계)
+uv run python -m scripts.alert_use
 uv run python -m scripts.figures
 ```
 
