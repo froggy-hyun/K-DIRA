@@ -8,7 +8,7 @@ K-DIRA (Korean Disclosure–Investor Reaction Alignment)는 국내 상장사 공
 
 이 저장소에는 코드만 있습니다. 데이터는 GitHub 릴리스 [k-dira-v3](https://github.com/froggy-hyun/K-DIRA/releases/tag/k-dira-v3)로 배포하며(이전 판 [k-dira-v2](https://github.com/froggy-hyun/K-DIRA/releases/tag/k-dira-v2))(CC BY 4.0, 설명서: [docs/DATASET_CARD.md](docs/DATASET_CARD.md)), 아래 스크립트로 처음부터 다시 만들 수도 있습니다.
 
-연구 진행 순서와 단계별 목표는 [docs/ROADMAP.md](docs/ROADMAP.md)(1차, 완료), [docs/ROADMAP2.md](docs/ROADMAP2.md)(2차, 완료), [docs/ROADMAP3.md](docs/ROADMAP3.md)(3차, 진행 중), [docs/ROADMAP4.md](docs/ROADMAP4.md)(4차, 진행 중)에 있습니다. 결과를 논문 구성에 맞춰 모은 문서는 [docs/RESULTS.md](docs/RESULTS.md)입니다.
+연구 진행 순서와 단계별 목표는 [docs/ROADMAP.md](docs/ROADMAP.md)(1차, 완료), [docs/ROADMAP2.md](docs/ROADMAP2.md)(2차, 완료), [docs/ROADMAP3.md](docs/ROADMAP3.md)(3차, 진행 중), [docs/ROADMAP4.md](docs/ROADMAP4.md)(4차, 완료), [docs/ROADMAP5.md](docs/ROADMAP5.md)(5차, 완료)에 있습니다. 결과를 논문 구성에 맞춰 모은 문서는 [docs/RESULTS.md](docs/RESULTS.md)입니다.
 
 ## 데이터 원천
 
@@ -99,11 +99,18 @@ uv run python -m scripts.tradable_returns
 # 악재 예측을 경보로 썼을 때의 손실과 큰 하락 비율(4차 2단계)
 uv run python -m scripts.alert_use
 uv run python -m scripts.figures
+
+# 13) 5차 연구(docs/ROADMAP5.md): 2016-07 이전 장 마감 시각(15:00)을 바로잡은 라벨로 11) ~ 12)를 다시 돌립니다(BERT 학습 제외).
+caffeinate -i bash scripts/rerun_close_fix.sh
+# 공시 유형·시기·종목 특성을 통제한 회귀(5차 2단계)
+uv run python -m scripts.fixed_effects
+# 시장 급락기와 평시를 나눈 결과(5차 3단계)
+uv run python -m scripts.stress_periods
 ```
 
 ### 라벨 기준일
 
-- 분석 스크립트는 기본으로 사건일 기준 라벨을 씁니다. 사건일은 장전·장중 공시는 접수일, 장 마감(15:30) 뒤나 휴장일 공시는 다음 거래일입니다(`scripts/event_time.py`). 접수 시각 자료(`data/raw/dart_times/`)가 있어야 합니다.
+- 분석 스크립트는 기본으로 사건일 기준 라벨을 씁니다. 사건일은 장전·장중 공시는 접수일, 장 마감(15:30, 2016-07-29까지는 15:00) 뒤나 휴장일 공시는 다음 거래일입니다(`scripts/event_time.py`). 접수 시각 자료(`data/raw/dart_times/`)가 있어야 합니다.
 - `KDIRA_LABEL_BASIS=filing`을 주면 접수일 기준으로 돌아갑니다. 공개본 v2·v3를 만드는 스크립트는 늘 접수일 기준입니다.
 - 7) ~ 10)을 처음부터 돌릴 때는 `KDIRA_LABEL_BASIS=filing`으로 학습 기간·에폭을 고른 뒤, 결과를 `reports/filing-date/`와 `models/filing-date/`로 옮기고 11)을 돌립니다. 11)은 그 선택을 그대로 씁니다.
 - 접수 시각 수집은 DART 누리집 화면을 읽습니다. 수집기는 하나만, 요청 간격 2초 이상으로 돌립니다. 여러 개를 함께 돌리면 접속이 막힙니다.
