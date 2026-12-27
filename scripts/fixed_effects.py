@@ -28,6 +28,7 @@ from scripts.tradable_returns import (
     TradePanel,
     _read_jsonl,
     event_windows,
+    limit_of,
     log,
     signals,
 )
@@ -194,7 +195,7 @@ def tradable(windows: dict[str, np.ndarray]) -> np.ndarray:
     """신호와 관계없이 첫 거래 가능 가격에 사거나 팔 수 있었던 공시."""
     move = windows["limit_move"]
     priced = np.isfinite(move) & np.isfinite(windows["w1"])
-    return np.asarray(windows["traded"] & priced & (np.abs(move) < LIMIT_MOVE), dtype=bool)
+    return np.asarray(windows["traded"] & priced & (np.abs(move) < limit_of(windows)), dtype=bool)
 
 
 def codes_of(values: list[Any] | np.ndarray) -> np.ndarray:

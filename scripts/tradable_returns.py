@@ -26,6 +26,9 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 EPOCH = date(1970, 1, 1)
 OPEN_SESSIONS = frozenset({"AFTER_CLOSE", "NON_TRADING", "PRE_MARKET"})
 LIMIT_MOVE = 0.29
+# 가격제한폭은 2015-06-15에 ±15%에서 ±30%로 넓어졌다. 기준은 둘 다 제한폭 − 1%p다.
+LIMIT_MOVE_NARROW = 0.14
+LIMIT_WIDENED_FROM = (date(2015, 6, 15) - EPOCH).days
 EXTREME_RETURN = 0.35
 # 가격제한폭 ±30% 안에서 시가와 종가가 가질 수 있는 비율의 범위
 INTRADAY_BOUNDS = (0.7 / 1.3 - 1, 1.3 / 0.7 - 1)
@@ -133,7 +136,7 @@ def event_windows(
 ) -> dict[str, np.ndarray]:
     """공시마다 구간별 비정상수익과 진입 정보를 낸다. 계산할 수 없는 값은 NaN이다."""
     count = len(rows)
-    names = (*WINDOWS, "limit_move", "r1", "r2", "liquidity")
+    names = (*WINDOWS, "limit_move", "limit", "r1", "r2", "liquidity")
     out: dict[str, np.ndarray] = {name: np.full(count, np.nan) for name in names}
     out["entry_day"] = np.full(count, -1, dtype=np.int64)
     out["traded"] = np.zeros(count, dtype=bool)
@@ -172,6 +175,7 @@ def event_windows(
         out["entry_day"][position] = panel.days[entry]
         out["traded"][position] = panel.traded[entry]
         out["limit_move"][position] = move
+        out["limit"][position] = limit_on(int(panel.days[entry]))
         out["w0"][position] = before
         out["w1"][position] = first + second
         out["r1"][position] = raw_first
@@ -187,6 +191,19 @@ def event_windows(
     return out
 
 
+def limit_on(day: int) -> float:
+    """그 진입일에 상·하한가로 보는 등락률 기준. day는 1970-01-01부터의 일수다."""
+    return LIMIT_MOVE if day >= LIMIT_WIDENED_FROM else LIMIT_MOVE_NARROW
+
+
+def limit_of(windows: dict[str, np.ndarray]) -> np.ndarray:
+    """공시별 상·하한가 기준. 진입일을 알 수 없는 공시는 지금의 기준을 쓴다."""
+    limit = windows.get("limit")
+    if limit is None:
+        return np.full(len(windows["limit_move"]), LIMIT_MOVE)
+    return np.where(np.isfinite(limit), limit, LIMIT_MOVE)
+
+
 def signals(probabilities: np.ndarray) -> np.ndarray:
     """예측 등급을 신호로 바꾼다. 호재 +1(매수), 악재 −1(매도), 중립 0."""
     return np.asarray(probabilities.argmax(axis=1) - 1, dtype=np.int64)
@@ -199,10 +216,11 @@ def eligible(
     has_signal = signal != 0
     halted = has_signal & ~windows["traded"]
     move = windows["limit_move"]
+    bound = limit_of(windows)
     limit = (
         has_signal
         & ~halted
-        & (((signal > 0) & (move >= LIMIT_MOVE)) | ((signal < 0) & (move <= -LIMIT_MOVE)))
+        & (((signal > 0) & (move >= bound)) | ((signal < 0) & (move <= -bound)))
     )
     missing = has_signal & ~halted & ~limit & ~(np.isfinite(move) & np.isfinite(windows["w1"]))
     usable = has_signal & ~halted & ~limit & ~missing

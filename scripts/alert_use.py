@@ -28,6 +28,7 @@ from scripts.tradable_returns import (
     _r,
     _read_jsonl,
     event_windows,
+    limit_of,
     log,
     signals,
     strong_signals,
@@ -54,7 +55,7 @@ def sellable(windows: dict[str, np.ndarray]) -> np.ndarray:
     """경보 여부와 관계없이, 첫 거래 가능 가격에 팔 수 있었던 공시."""
     move = windows["limit_move"]
     priced = np.isfinite(move) & np.isfinite(windows["w1"])
-    return np.asarray(windows["traded"] & priced & (move > -LIMIT_MOVE), dtype=bool)
+    return np.asarray(windows["traded"] & priced & (move > -limit_of(windows)), dtype=bool)
 
 
 def losses(windows: dict[str, np.ndarray]) -> dict[str, np.ndarray]:

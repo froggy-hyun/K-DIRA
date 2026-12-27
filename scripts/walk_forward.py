@@ -3,12 +3,16 @@
 평가 연도 Y는 Y-1년 12월 24일까지(경계 직전 7일 Embargo)의 Train 표본으로만 학습한다.
 학습 기간 길이는 직전 1년 / 3년 / 전체 세 가지다. 라벨·모델 설정은 1차 6단계와 같다.
 예측 확률은 3·4단계에서 다시 쓰도록 연도·기간별로 저장한다.
+
+6차 로드맵의 확장 평가는 KDIRA_WF_YEARS=2011-2017로 평가 연도를 바꾸고,
+--earlier-dataset-dir로 2014년까지의 확장 데이터셋 표본을 앞에 붙여 실행한다.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 from collections import Counter, defaultdict
 from datetime import datetime
 from pathlib import Path
@@ -28,7 +32,19 @@ from scripts.dira_main import (
 )
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-YEARS = tuple(range(2018, 2026))
+DEFAULT_YEARS = "2018-2025"
+
+
+def parse_years(text: str) -> tuple[int, ...]:
+    """'2011-2017' 꼴의 평가 연도 범위."""
+    first, _, last = text.partition("-")
+    years = tuple(range(int(first), int(last or first) + 1))
+    if not years:
+        raise SystemExit(f"KDIRA_WF_YEARS가 올바르지 않습니다: {text}")
+    return years
+
+
+YEARS = parse_years(os.environ.get("KDIRA_WF_YEARS", DEFAULT_YEARS))
 SPANS = {"1y": 1, "3y": 3, "all": None}
 REACTION_MODELS = {
     "R-type": "type+meta",
@@ -47,10 +63,20 @@ def main() -> None:
     parser.add_argument("--dataset-dir", type=Path, default=DEFAULT_DATASET)
     parser.add_argument("--finbert-dir", type=Path, default=DEFAULT_FINBERT)
     parser.add_argument("--output-dir", type=Path, default=PROJECT_ROOT / "reports/roadmap2/step2")
+    parser.add_argument(
+        "--earlier-dataset-dir",
+        type=Path,
+        help="이 데이터셋에서 접수일이 --earlier-until 이전인 표본을 앞에 붙인다(6차 확장 평가).",
+    )
+    parser.add_argument("--earlier-until", default="2014-12-31")
     args = parser.parse_args()
     args.output_dir.mkdir(parents=True, exist_ok=True)
 
     rows = [row for row in load_rows(args.dataset_dir, drop_test=True) if row["split"] == "TRAIN"]
+    if args.earlier_dataset_dir is not None:
+        rows = merge_earlier(
+            load_rows(args.earlier_dataset_dir, drop_test=True), rows, args.earlier_until
+        )
     by_year: dict[int, list[dict[str, Any]]] = defaultdict(list)
     for row in rows:
         by_year[int(row["effective_trade_date"][:4])].append(row)
@@ -136,6 +162,19 @@ def main() -> None:
                     + "\n"
                 )
     log("done")
+
+
+def merge_earlier(
+    earlier: list[dict[str, Any]], current: list[dict[str, Any]], until: str
+) -> list[dict[str, Any]]:
+    """접수일이 until 이전인 earlier 표본과 그 뒤의 current 표본을 잇는다.
+
+    접수일은 접수번호 앞 8자리다. 두 데이터셋의 경계가 겹치지 않도록 접수일로만 가른다.
+    """
+    limit = until.replace("-", "")
+    kept = [row for row in earlier if row["split"] == "TRAIN" and row["rcept_no"][:8] <= limit]
+    later = [row for row in current if row["rcept_no"][:8] > limit]
+    return kept + later
 
 
 def pooled(
