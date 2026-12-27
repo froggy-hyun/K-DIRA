@@ -19,7 +19,7 @@ import pyarrow.parquet as pq
 
 from scripts.dira_feasibility import PricePanel
 from scripts.dira_main import DEFAULT_DATASET
-from scripts.event_time import DEFAULT_TIMES, EARLY_CLOSE, load_times
+from scripts.event_time import DEFAULT_TIMES, EARLY_CLOSE, close_on, load_times
 from scripts.walk_forward import YEARS
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -109,11 +109,17 @@ class TradePanel(PricePanel):
         return index if index < end and self.days[index] == target else None
 
 
-def entry_mode(session: str, clock: str, *, all_next_open: bool = False) -> str:
-    """open: 사건일 시가, close: 공시 당일 종가, next_open: 다음 거래일 시가."""
+def entry_mode(
+    session: str, clock: str, *, all_next_open: bool = False, listed: str | None = None
+) -> str:
+    """open: 사건일 시가, close: 공시 당일 종가, next_open: 다음 거래일 시가.
+
+    listed(공시 날짜)를 주면 2016-08-01 전에는 종가 단일가 시작을 14:50으로 본다.
+    """
     if session in OPEN_SESSIONS:
         return "open"
-    if all_next_open or time.fromisoformat(clock) > EARLY_CLOSE:
+    auction = close_on(date.fromisoformat(listed), EARLY_CLOSE) if listed else EARLY_CLOSE
+    if all_next_open or time.fromisoformat(clock) > auction:
         return "next_open"
     return "close"
 
@@ -141,7 +147,10 @@ def event_windows(
         following = index + 1
         if following >= end:
             continue
-        mode = entry_mode(row["session"], clock, all_next_open=all_next_open)
+        # 장중 공시는 사건일이 곧 공시 날짜다.
+        mode = entry_mode(
+            row["session"], clock, all_next_open=all_next_open, listed=row["effective_trade_date"]
+        )
         if mode == "open":
             entry = index
             before, move = panel.overnight[index], panel.overnight_raw[index]

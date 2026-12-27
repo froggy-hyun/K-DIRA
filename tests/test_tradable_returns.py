@@ -56,6 +56,10 @@ def test_entry_mode_follows_the_first_price_after_disclosure() -> None:
     assert entry_mode("REGULAR", "15:20") == "close"
     assert entry_mode("REGULAR", "15:21") == "next_open"
     assert entry_mode("REGULAR", "10:00", all_next_open=True) == "next_open"
+    # 2016-08-01 전에는 종가 단일가가 14:50에 시작했다.
+    assert entry_mode("REGULAR", "14:55", listed="2016-07-29") == "next_open"
+    assert entry_mode("REGULAR", "14:50", listed="2016-07-29") == "close"
+    assert entry_mode("REGULAR", "15:10", listed="2016-08-01") == "close"
 
 
 def test_panel_splits_the_day_into_overnight_and_intraday(tmp_path: Path) -> None:

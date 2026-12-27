@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import date, time
 
-from scripts.event_time import EARLY_CLOSE, MARKET_CLOSE, corrected_date
+from scripts.event_time import EARLY_CLOSE, MARKET_CLOSE, close_on, corrected_date
 
 # 2026-04-03(금), 04-06(월), 04-07(화)이 거래일이고 주말은 휴장이다.
 TRADING = [date(2026, 4, 3), date(2026, 4, 6), date(2026, 4, 7)]
@@ -39,6 +39,27 @@ def test_early_close_treats_closing_auction_as_after_close() -> None:
         "AFTER_CLOSE",
         "2026-04-07",
     )
+
+
+def test_close_was_half_an_hour_earlier_before_august_2016() -> None:
+    # 2016-07-29(금)까지는 15:00 마감, 08-01(월)부터 15:30 마감이다.
+    trading = [date(2016, 7, 29), date(2016, 8, 1), date(2016, 8, 2)]
+    assert corrected_date("2016-07-29", "15:00", MARKET_CLOSE, trading) == (
+        "REGULAR",
+        "2016-07-29",
+    )
+    assert corrected_date("2016-07-29", "15:01", MARKET_CLOSE, trading) == (
+        "AFTER_CLOSE",
+        "2016-08-01",
+    )
+    assert corrected_date("2016-08-01", "15:30", MARKET_CLOSE, trading) == (
+        "REGULAR",
+        "2016-08-01",
+    )
+    # 종가 단일가 시작도 14:50에서 15:20으로 옮겨졌다.
+    assert close_on(date(2016, 7, 29), EARLY_CLOSE) == time(14, 50)
+    assert close_on(date(2016, 8, 1), EARLY_CLOSE) == time(15, 20)
+    assert corrected_date("2016-07-29", "14:55", EARLY_CLOSE, trading)[0] == "AFTER_CLOSE"
 
 
 def test_after_last_trading_day_has_no_date() -> None:
