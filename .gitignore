@@ -13,6 +13,9 @@ secrets.local.env
 /artifacts/
 /reports/
 
+# 논문 초안은 제출 전까지 공개하지 않는다.
+/paper/
+
 # Python
 .venv/
 __pycache__/
