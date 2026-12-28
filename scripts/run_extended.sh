@@ -101,6 +101,9 @@ BUILD=(uv run python -m scripts.build_dataset "${RAW[@]}"
   --stock-history-path "$HISTORY" --prices "$PRICES"
   --output-dir "$DATASET" --dataset-version k-dira-ext2010)
 
+# 원문을 받기 전의 첫 빌드는 빈 원문 파일로 돌린다.
+mkdir -p "$FULLTEXT"
+[ -e "$FULLTEXT/disclosure_full_content.jsonl" ] || : >"$FULLTEXT/disclosure_full_content.jsonl"
 step 07-dataset-titles "${BUILD[@]}"
 step 08-documents uv run python -m scripts.collect_documents --dataset-dir "$DATASET" \
   --targets "$FULLTEXT/targets.jsonl" --sleep-seconds 0.2
